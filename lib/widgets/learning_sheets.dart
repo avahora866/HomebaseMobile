@@ -69,6 +69,32 @@ Future<void> showTopicEditSheet(
   );
 }
 
+/// Add a course, book, video or article to a topic ([topicId]) or the
+/// specialisation itself ([specialisationId]), or edit [resource] — whose
+/// placement is fixed. [placement] names where it goes, e.g. "CAD modelling".
+Future<void> showResourceSheet(
+  BuildContext context, {
+  required LearningProvider provider,
+  required String placement,
+  LearningResource? resource,
+  int? topicId,
+  int? specialisationId,
+}) {
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    useSafeArea: true,
+    builder: (_) => _ResourceSheet(
+      provider: provider,
+      placement: placement,
+      resource: resource,
+      topicId: topicId,
+      specialisationId: specialisationId,
+    ),
+  );
+}
+
 // ── Field ─────────────────────────────────────────────────────────────
 
 enum _Nesting { unlimited, flat, limited }
@@ -496,6 +522,180 @@ class _TopicEditSheetState extends State<_TopicEditSheet> {
   }
 }
 
+// ── Resource ──────────────────────────────────────────────────────────
+
+class _ResourceSheet extends StatefulWidget {
+  final LearningProvider provider;
+  final String placement;
+  final LearningResource? resource;
+  final int? topicId;
+  final int? specialisationId;
+
+  const _ResourceSheet({
+    required this.provider,
+    required this.placement,
+    required this.resource,
+    required this.topicId,
+    required this.specialisationId,
+  });
+
+  @override
+  State<_ResourceSheet> createState() => _ResourceSheetState();
+}
+
+class _ResourceSheetState extends State<_ResourceSheet> {
+  late final _titleCtrl = TextEditingController(text: widget.resource?.title ?? '');
+  late final _urlCtrl = TextEditingController(text: widget.resource?.url ?? '');
+  late final _currentCtrl = TextEditingController(text: widget.resource?.progressCurrent?.toString() ?? '');
+  late final _totalCtrl = TextEditingController(text: widget.resource?.progressTotal?.toString() ?? '');
+  late final _notesCtrl = TextEditingController(text: widget.resource?.notes ?? '');
+  late ResourceType _type = widget.resource?.type ?? ResourceType.course;
+  late ResourceStatus _status = widget.resource?.status ?? ResourceStatus.inProgress;
+  bool _saving = false;
+  String? _error;
+
+  bool get _isEdit => widget.resource != null;
+
+  @override
+  void dispose() {
+    for (final c in [_titleCtrl, _urlCtrl, _currentCtrl, _totalCtrl, _notesCtrl]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _finish(Future<String?> Function() action) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = await action();
+    if (!mounted) return;
+    if (result == null) {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        _saving = false;
+        _error = result;
+      });
+    }
+  }
+
+  void _save() {
+    final title = _titleCtrl.text.trim();
+    final url = _urlCtrl.text.trim();
+    final rawCurrent = _currentCtrl.text.trim();
+    final rawTotal = _totalCtrl.text.trim();
+    final current = int.tryParse(rawCurrent);
+    final total = int.tryParse(rawTotal);
+    final notes = _notesCtrl.text.trim();
+
+    String? problem;
+    if (title.isEmpty) {
+      problem = 'Title is required';
+    } else if (url.isNotEmpty && !RegExp(r'^https?://\S+$', caseSensitive: false).hasMatch(url)) {
+      problem = 'Link must start with http:// or https://';
+    } else if (rawCurrent.isEmpty != rawTotal.isEmpty) {
+      problem = 'Progress needs both numbers, or neither';
+    } else if (rawCurrent.isNotEmpty && (current == null || total == null || total < 1 || current < 0 || current > total)) {
+      problem = 'Progress must be whole numbers from 0 up to the total';
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
+      return;
+    }
+
+    final p = widget.provider;
+    final r = widget.resource;
+    _finish(() => r != null
+        ? p.updateResource(r.id,
+            title: title,
+            type: _type,
+            url: url.isEmpty ? null : url,
+            status: _status,
+            progressCurrent: current,
+            progressTotal: total,
+            notes: notes.isEmpty ? null : notes)
+        : p.createResource(
+            topicId: widget.topicId,
+            specialisationId: widget.specialisationId,
+            title: title,
+            type: _type,
+            url: url.isEmpty ? null : url,
+            status: _status,
+            progressCurrent: current,
+            progressTotal: total,
+            notes: notes.isEmpty ? null : notes));
+  }
+
+  Future<void> _delete() async {
+    final r = widget.resource!;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Remove this resource?',
+      message: '"${r.title}" will be removed from ${widget.placement}.',
+      confirmLabel: 'Remove',
+    );
+    if (confirmed && mounted) _finish(() => widget.provider.deleteResource(r.id));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SheetFrame(
+      title: _isEdit ? 'Edit Resource' : 'New Resource',
+      children: [
+        const _FieldLabel('Title'),
+        _TextInput(controller: _titleCtrl, hint: 'e.g. Onshape Fundamentals'),
+        const SizedBox(height: 14),
+        const _FieldLabel('Type'),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final t in ResourceType.values)
+            SelectPill(label: t.label, selected: _type == t, onTap: () => setState(() => _type = t)),
+        ]),
+        const SizedBox(height: 14),
+        const _FieldLabel('Status'),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final st in ResourceStatus.values)
+            SelectPill(label: st.label, selected: _status == st, onTap: () => setState(() => _status = st)),
+        ]),
+        const SizedBox(height: 14),
+        const _FieldLabel('Link'),
+        _TextInput(controller: _urlCtrl, hint: 'Optional — https://…', keyboardType: TextInputType.url),
+        const SizedBox(height: 14),
+        const _FieldLabel('Progress'),
+        Row(
+          children: [
+            SizedBox(
+              width: 64,
+              child: _TextInput(controller: _currentCtrl, hint: '4', keyboardType: TextInputType.number),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text('of', style: AppTypography.body(13, color: AppColors.ink(0.6))),
+            ),
+            SizedBox(
+              width: 64,
+              child: _TextInput(controller: _totalCtrl, hint: '12', keyboardType: TextInputType.number),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const _Note('Optional — modules, chapters or videos.'),
+        const SizedBox(height: 14),
+        const _FieldLabel('Notes'),
+        _TextInput(controller: _notesCtrl, hint: 'Optional…', minLines: 2, maxLines: 4),
+        const SizedBox(height: 12),
+        _Note("${_isEdit ? 'On' : 'Adds to'} ${widget.placement}. Resources never change a topic's rating."),
+        if (_error != null) _ErrorText(_error!),
+        const SizedBox(height: 20),
+        _SheetActions(saving: _saving, onSave: _save, onDelete: _isEdit ? _delete : null, deleteLabel: 'Remove'),
+      ],
+    );
+  }
+}
+
 // ── Shared pieces (styled like the project tracker's sheets) ──────────
 
 class _SheetFrame extends StatelessWidget {
@@ -623,12 +823,16 @@ class _TextInput extends StatelessWidget {
   final bool autofocus;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onSubmitted;
+  final int minLines;
+  final int maxLines;
   const _TextInput({
     required this.controller,
     required this.hint,
     this.autofocus = false,
     this.keyboardType,
     this.onSubmitted,
+    this.minLines = 1,
+    this.maxLines = 1,
   });
 
   @override
@@ -638,6 +842,8 @@ class _TextInput extends StatelessWidget {
       autofocus: autofocus,
       keyboardType: keyboardType,
       onSubmitted: onSubmitted,
+      minLines: minLines,
+      maxLines: maxLines,
       style: AppTypography.body(13, color: AppColors.text),
       cursorColor: AppColors.accent,
       decoration: InputDecoration(

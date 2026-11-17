@@ -92,8 +92,47 @@ void main() {
     await tester.tap(find.byKey(const Key('topic-caret-2')));
     await tester.pumpAndSettle();
     expect(find.text('Mornay'), findsOneWidget);
-    expect(find.text('1 prereq · 1 log'), findsOneWidget);
+    expect(find.text('1 prereq · 1 log · 1 resource'), findsOneWidget);
     expect(find.text('Dinner party'), findsOneWidget);
+    // Specialisation-level resource.
+    expect(find.text('Larousse Gastronomique'), findsOneWidget);
+    expect(find.text('Planned'), findsOneWidget);
+  });
+
+  testWidgets('Topic resources show status, type and progress, and open the add/edit sheets',
+      (WidgetTester tester) async {
+    usePhone(tester);
+    final provider = LearningProvider()..seedDetailForTest(SpecialisationDetail.fromJson(frenchJson()));
+    await pumpScreen(tester, provider, const TopicDetailScreen(specialisationId: 3, topicId: 3));
+
+    await tester.scrollUntilVisible(find.text('Sauce masterclass'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Sauce masterclass'));
+    await tester.pumpAndSettle();
+    expect(find.text('RESOURCES'), findsOneWidget);
+    expect(find.text('In Progress'), findsOneWidget);
+    expect(find.text('COURSE'), findsOneWidget);
+    expect(find.text('4 of 12'), findsOneWidget);
+    expect(find.text('One module a week'), findsOneWidget);
+    expect(find.byIcon(Icons.open_in_new_rounded), findsOneWidget);
+
+    await tester.tap(find.text('Sauce masterclass'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Resource'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Sauce masterclass'), findsOneWidget);
+    expect(find.text('Remove'), findsOneWidget);
+
+    // Client-side checks fail before any request is made.
+    await tester.enterText(find.widgetWithText(TextField, '12'), '');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Progress needs both numbers, or neither'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ Add').last);
+    await tester.pumpAndSettle();
+    expect(find.text('New Resource'), findsOneWidget);
+    expect(find.text('Adds to Mornay. Resources never change a topic\'s rating.'), findsOneWidget);
   });
 
   testWidgets('Topic detail: leaf is rateable, ancestors and subtopics navigate in place',
@@ -132,6 +171,8 @@ void main() {
     await pumpScreen(tester, provider, const TopicDetailScreen(specialisationId: 3, topicId: 3));
 
     await tester.scrollUntilVisible(find.text('+ Add Subtopic'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('+ Add Subtopic'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('+ Add Subtopic'));
     await tester.pumpAndSettle();
 

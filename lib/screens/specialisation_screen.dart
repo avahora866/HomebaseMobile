@@ -207,6 +207,21 @@ class _SpecialisationScreenState extends State<SpecialisationScreen> {
               ],
             ),
           ),
+        const SizedBox(height: 24),
+        LearningSectionHeader(
+          'Resources',
+          actionLabel: '+ Add',
+          onAction: () => showResourceSheet(context, provider: provider, placement: detail.name, specialisationId: detail.id),
+        ),
+        if (detail.resources.isEmpty)
+          Text('Courses, books or videos for ${detail.name} as a whole — topic ones live on each topic.',
+              style: AppTypography.body(13, color: AppColors.ink(0.5)))
+        else
+          for (final resource in detail.resources)
+            ResourceCard(
+              resource: resource,
+              onTap: () => showResourceSheet(context, provider: provider, placement: detail.name, resource: resource),
+            ),
         if (detail.capabilities.allowsProjectLinks) ...[
           const SizedBox(height: 24),
           LearningSectionHeader('Linked projects',
@@ -247,6 +262,8 @@ class _TopicRow extends StatelessWidget {
         if (topic.logs.isNotEmpty) '${topic.logs.length} ${topic.logs.length == 1 ? 'log' : 'logs'}',
         if (topic.projectLinks.isNotEmpty)
           '${topic.projectLinks.length} ${topic.projectLinks.length == 1 ? 'project' : 'projects'}',
+        if (topic.resources.isNotEmpty)
+          '${topic.resources.length} ${topic.resources.length == 1 ? 'resource' : 'resources'}',
       ].join(' · ');
 
   @override

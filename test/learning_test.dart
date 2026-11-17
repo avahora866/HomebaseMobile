@@ -47,6 +47,32 @@ void main() {
       expect(detail.projectLinks.single.projectStatus, ProjectStatus.inProgress);
     });
 
+    test('parses resources on topics and on the specialisation itself', () {
+      final course = detail.topic(3)!.resources.single;
+      expect(course.type, ResourceType.course);
+      expect(course.status, ResourceStatus.inProgress);
+      expect(course.progressLabel, '4 of 12');
+      expect(course.progressFraction, closeTo(1 / 3, 1e-9));
+      expect(course.notes, 'One module a week');
+
+      final book = detail.resources.single;
+      expect(book.type, ResourceType.book);
+      expect(book.progressLabel, isNull);
+      expect(book.progressFraction, 0);
+      expect(detail.topic(1)!.resources, isEmpty);
+    });
+
+    test('resource enums round-trip their wire names', () {
+      for (final t in ResourceType.values) {
+        expect(ResourceType.fromJson(t.wireName), t);
+      }
+      for (final st in ResourceStatus.values) {
+        expect(ResourceStatus.fromJson(st.wireName), st);
+      }
+      expect(ResourceStatus.inProgress.wireName, 'IN_PROGRESS');
+      expect(ResourceType.video.label, 'Video');
+    });
+
     test('walks the tree', () {
       final mornay = detail.topic(3)!;
       expect(detail.ancestorsOf(mornay).map((t) => t.name), ['Mother Sauces', 'Béchamel']);

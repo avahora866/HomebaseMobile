@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/learning.dart';
 import '../providers/learning_provider.dart';
 import '../theme/app_theme.dart';
@@ -160,6 +162,132 @@ class DerivedBadge extends StatelessWidget {
       child: Text(label,
           style: AppTypography.heading(8.5, weight: FontWeight.w700, color: AppColors.ink(0.55))
               .copyWith(letterSpacing: 0.6)),
+    );
+  }
+}
+
+/// A course, book, video or article: title (with an open-link button when it
+/// has one), status, type, "4 of 12" progress and notes. Tapping it edits it.
+class ResourceCard extends StatelessWidget {
+  final LearningResource resource;
+  final VoidCallback onTap;
+  const ResourceCard({super.key, required this.resource, required this.onTap});
+
+  /// Same fallback as the media cards: copy the link if it can't be opened.
+  Future<void> _open(BuildContext context) async {
+    final url = resource.url!;
+    final uri = Uri.tryParse(url);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Couldn't open link — copied to clipboard")),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = resource;
+    final dropped = r.status == ResourceStatus.dropped;
+    return GestureDetector(
+      onTap: onTap,
+      child: Opacity(
+        opacity: dropped ? 0.6 : 1,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.field),
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      r.title,
+                      style: AppTypography.body(13, weight: FontWeight.w600)
+                          .copyWith(decoration: dropped ? TextDecoration.lineThrough : null),
+                    ),
+                  ),
+                  if (r.url != null)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _open(context),
+                      child: const Padding(
+                        padding: EdgeInsets.fromLTRB(8, 0, 6, 0),
+                        child: Icon(Icons.open_in_new_rounded, size: 16, color: AppColors.accent),
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  ResourceStatusTag(status: r.status),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Text(r.type.label.toUpperCase(),
+                      style: AppTypography.heading(9.5, weight: FontWeight.w700, color: AppColors.ink(0.5))
+                          .copyWith(letterSpacing: 0.8)),
+                  if (r.progressLabel != null) ...[
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 70,
+                      height: 4,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: r.progressFraction,
+                          backgroundColor: AppColors.ink(0.15),
+                          color: AppColors.accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(r.progressLabel!, style: AppTypography.body(11, color: AppColors.ink(0.65))),
+                  ],
+                ],
+              ),
+              if (r.notes != null) ...[
+                const SizedBox(height: 6),
+                Text(r.notes!, style: AppTypography.body(12, color: AppColors.ink(0.65)).copyWith(height: 1.4)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// In progress is filled accent, completed a pale accent, planned and dropped outlined.
+class ResourceStatusTag extends StatelessWidget {
+  final ResourceStatus status;
+  const ResourceStatusTag({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color bg, Color fg, Color border) = switch (status) {
+      ResourceStatus.inProgress => (AppColors.accent, AppColors.bg, AppColors.accent),
+      ResourceStatus.completed => (AppColors.accent100, AppColors.accent800, AppColors.accent100),
+      ResourceStatus.planned || ResourceStatus.dropped => (Colors.transparent, AppColors.ink(0.65), AppColors.divider),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(AppRadius.tag),
+      ),
+      child: Text(status.label, style: AppTypography.heading(10, weight: FontWeight.w600, color: fg)),
     );
   }
 }

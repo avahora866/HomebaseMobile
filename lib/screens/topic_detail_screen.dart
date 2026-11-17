@@ -210,6 +210,20 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
               ],
             ),
         ],
+        const SizedBox(height: 22),
+        LearningSectionHeader(
+          'Resources',
+          actionLabel: '+ Add',
+          onAction: () => showResourceSheet(context, provider: _provider, placement: topic.name, topicId: topic.id),
+        ),
+        if (topic.resources.isEmpty)
+          Text('No courses, books or videos yet.', style: AppTypography.body(13, color: AppColors.ink(0.5)))
+        else
+          for (final resource in topic.resources)
+            ResourceCard(
+              resource: resource,
+              onTap: () => showResourceSheet(context, provider: _provider, placement: topic.name, resource: resource),
+            ),
         if (caps.allowsLogs) ...[
           const SizedBox(height: 22),
           const LearningSectionHeader('Logs'),

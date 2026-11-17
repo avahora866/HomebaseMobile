@@ -22,6 +22,7 @@ Map<String, dynamic> _topic(
   List<int> prereqs = const [],
   List<Map<String, dynamic>> logs = const [],
   List<Map<String, dynamic>> links = const [],
+  List<Map<String, dynamic>> resources = const [],
 }) =>
     {
       'id': id,
@@ -35,7 +36,22 @@ Map<String, dynamic> _topic(
       'prerequisiteIds': prereqs,
       'logs': logs,
       'projectLinks': links,
+      'resources': resources,
       'createdAt': '2026-09-23T09:30:00.123456',
+    };
+
+Map<String, dynamic> _resource(int id, String title, String type, String status,
+        {String? url, int? current, int? total, String? notes}) =>
+    {
+      'id': id,
+      'title': title,
+      'type': type,
+      'url': url,
+      'status': status,
+      'progressCurrent': current,
+      'progressTotal': total,
+      'notes': notes,
+      'createdAt': '2026-09-23T09:32:00',
     };
 
 Map<String, dynamic> _link(int id, String name) =>
@@ -59,10 +75,14 @@ Map<String, dynamic> frenchJson() => {
           2
         ], logs: [
           {'id': 1, 'createdAt': '2026-09-23T09:31:00', 'note': 'Gruyère melts smoother than cheddar here.'},
+        ], resources: [
+          _resource(1, 'Sauce masterclass', 'COURSE', 'IN_PROGRESS',
+              url: 'https://example.com/sauces', current: 4, total: 12, notes: 'One module a week'),
         ]),
         _topic(4, 'Velouté', parent: 1, depth: 1, rating: 2, order: 20),
       ],
       'projectLinks': [_link(7, 'Dinner party')],
+      'resources': [_resource(2, 'Larousse Gastronomique', 'BOOK', 'PLANNED')],
     };
 
 /// Robotics › Drones: flat, no logs.

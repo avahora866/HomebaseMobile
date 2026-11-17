@@ -188,6 +188,54 @@ class LearningProvider extends ChangeNotifier {
   /// Removes the link only — the project itself is never touched.
   Future<String?> unlinkProject(int linkId) => _detailWrite(() => _api.delete('/learning/project-links/$linkId'));
 
+  // ── Resources ───────────────────────────────────────────────────────
+
+  /// Adds to a topic when [topicId] is given, otherwise to the specialisation itself.
+  Future<String?> createResource({
+    int? topicId,
+    int? specialisationId,
+    required String title,
+    required ResourceType type,
+    String? url,
+    required ResourceStatus status,
+    int? progressCurrent,
+    int? progressTotal,
+    String? notes,
+  }) =>
+      _detailWrite(() => _api.post('/learning/resources', {
+            'topicId': topicId,
+            'specialisationId': topicId == null ? specialisationId : null,
+            ..._resourceBody(title, type, url, status, progressCurrent, progressTotal, notes),
+          }));
+
+  /// A full replace of the resource's own fields — placement is fixed once created.
+  Future<String?> updateResource(
+    int id, {
+    required String title,
+    required ResourceType type,
+    String? url,
+    required ResourceStatus status,
+    int? progressCurrent,
+    int? progressTotal,
+    String? notes,
+  }) =>
+      _detailWrite(() => _api.put(
+          '/learning/resources/$id', _resourceBody(title, type, url, status, progressCurrent, progressTotal, notes)));
+
+  Future<String?> deleteResource(int id) => _detailWrite(() => _api.delete('/learning/resources/$id'));
+
+  static Map<String, dynamic> _resourceBody(String title, ResourceType type, String? url, ResourceStatus status,
+          int? progressCurrent, int? progressTotal, String? notes) =>
+      {
+        'title': title,
+        'type': type.wireName,
+        'url': url,
+        'status': status.wireName,
+        'progressCurrent': progressCurrent,
+        'progressTotal': progressTotal,
+        'notes': notes,
+      };
+
   // ── Internals ───────────────────────────────────────────────────────
 
   Future<String?> _detailWrite(Future<Map<String, dynamic>> Function() call) async {

@@ -133,6 +133,92 @@ class ProjectLink {
       );
 }
 
+enum ResourceType {
+  course,
+  book,
+  video,
+  article,
+  other;
+
+  static ResourceType fromJson(String value) =>
+      ResourceType.values.firstWhere((t) => t.wireName == value, orElse: () => ResourceType.other);
+
+  String get wireName => name.toUpperCase();
+
+  String get label => '${name[0].toUpperCase()}${name.substring(1)}';
+}
+
+enum ResourceStatus {
+  planned,
+  inProgress,
+  completed,
+  dropped;
+
+  static ResourceStatus fromJson(String value) =>
+      ResourceStatus.values.firstWhere((s) => s.wireName == value, orElse: () => ResourceStatus.planned);
+
+  String get wireName => this == ResourceStatus.inProgress ? 'IN_PROGRESS' : name.toUpperCase();
+
+  String get label {
+    switch (this) {
+      case ResourceStatus.planned:
+        return 'Planned';
+      case ResourceStatus.inProgress:
+        return 'In Progress';
+      case ResourceStatus.completed:
+        return 'Completed';
+      case ResourceStatus.dropped:
+        return 'Dropped';
+    }
+  }
+}
+
+/// Something you're learning *from* — a course, book, video or article —
+/// attached to one topic or a specialisation. Informational only: it never
+/// changes a topic's rating.
+class LearningResource {
+  final int id;
+  final String title;
+  final ResourceType type;
+  final String? url;
+  final ResourceStatus status;
+
+  /// "4 of 12" — both null, or both set.
+  final int? progressCurrent;
+  final int? progressTotal;
+  final String? notes;
+
+  const LearningResource({
+    required this.id,
+    required this.title,
+    required this.type,
+    required this.url,
+    required this.status,
+    required this.progressCurrent,
+    required this.progressTotal,
+    required this.notes,
+  });
+
+  factory LearningResource.fromJson(Map<String, dynamic> json) => LearningResource(
+        id: json['id'] as int,
+        title: json['title'] as String,
+        type: ResourceType.fromJson(json['type'] as String),
+        url: json['url'] as String?,
+        status: ResourceStatus.fromJson(json['status'] as String),
+        progressCurrent: json['progressCurrent'] as int?,
+        progressTotal: json['progressTotal'] as int?,
+        notes: json['notes'] as String?,
+      );
+
+  /// "4 of 12", or null when no progress is set.
+  String? get progressLabel =>
+      progressCurrent != null && progressTotal != null ? '$progressCurrent of $progressTotal' : null;
+
+  /// 0–1 for a progress bar.
+  double get progressFraction =>
+      progressCurrent != null && (progressTotal ?? 0) > 0 ? progressCurrent! / progressTotal! : 0;
+}
+
 class TopicLog {
   final int id;
   final DateTime createdAt;
@@ -168,6 +254,9 @@ class Topic {
   /// Newest first.
   final List<TopicLog> logs;
   final List<ProjectLink> projectLinks;
+
+  /// Oldest first.
+  final List<LearningResource> resources;
   final DateTime createdAt;
 
   const Topic({
@@ -182,6 +271,7 @@ class Topic {
     required this.prerequisiteIds,
     required this.logs,
     required this.projectLinks,
+    required this.resources,
     required this.createdAt,
   });
 
@@ -200,9 +290,15 @@ class Topic {
             .cast<Map<String, dynamic>>()
             .map(ProjectLink.fromJson)
             .toList(),
+        resources: _resources(json),
         createdAt: DateTime.parse(json['createdAt'] as String),
       );
 }
+
+List<LearningResource> _resources(Map<String, dynamic> json) => (json['resources'] as List<dynamic>? ?? const [])
+    .cast<Map<String, dynamic>>()
+    .map(LearningResource.fromJson)
+    .toList();
 
 /// Everything the specialisation screen needs. Every topic-level write on
 /// the server returns this whole payload, because a single rating change
@@ -224,6 +320,9 @@ class SpecialisationDetail {
   /// Links on the specialisation itself — topic links are on each topic.
   final List<ProjectLink> projectLinks;
 
+  /// Resources on the specialisation itself — topic resources are on each topic.
+  final List<LearningResource> resources;
+
   const SpecialisationDetail({
     required this.id,
     required this.fieldId,
@@ -236,6 +335,7 @@ class SpecialisationDetail {
     required this.leafCount,
     required this.topics,
     required this.projectLinks,
+    required this.resources,
   });
 
   factory SpecialisationDetail.fromJson(Map<String, dynamic> json) => SpecialisationDetail(
@@ -253,6 +353,7 @@ class SpecialisationDetail {
             .cast<Map<String, dynamic>>()
             .map(ProjectLink.fromJson)
             .toList(),
+        resources: _resources(json),
       );
 
   Topic? topic(int id) {
