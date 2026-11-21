@@ -53,7 +53,7 @@ Future<void> showNameSheet(
   );
 }
 
-/// Rename a topic and, where the field uses it, change its suggested order.
+/// Rename or describe a topic and, where the field uses it, change its suggested order.
 Future<void> showTopicEditSheet(
   BuildContext context, {
   required LearningProvider provider,
@@ -455,6 +455,7 @@ class _TopicEditSheet extends StatefulWidget {
 
 class _TopicEditSheetState extends State<_TopicEditSheet> {
   late final TextEditingController _nameCtrl = TextEditingController(text: widget.topic.name);
+  late final TextEditingController _descriptionCtrl = TextEditingController(text: widget.topic.description ?? '');
   late final TextEditingController _orderCtrl =
       TextEditingController(text: widget.topic.suggestedOrder?.toString() ?? '');
   bool _saving = false;
@@ -463,6 +464,7 @@ class _TopicEditSheetState extends State<_TopicEditSheet> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _descriptionCtrl.dispose();
     _orderCtrl.dispose();
     super.dispose();
   }
@@ -471,6 +473,11 @@ class _TopicEditSheetState extends State<_TopicEditSheet> {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Name is required');
+      return;
+    }
+    final description = _descriptionCtrl.text.trim();
+    if (description.length > 4000) {
+      setState(() => _error = 'Description must be at most 4000 characters');
       return;
     }
     final rawOrder = _orderCtrl.text.trim();
@@ -483,9 +490,14 @@ class _TopicEditSheetState extends State<_TopicEditSheet> {
       _saving = true;
       _error = null;
     });
-    final result = widget.allowsSuggestedOrder
-        ? await widget.provider.updateTopic(widget.topic, name: name, suggestedOrder: order, clearOrder: order == null)
-        : await widget.provider.updateTopic(widget.topic, name: name);
+    final result = await widget.provider.updateTopic(
+      widget.topic,
+      name: name,
+      description: description.isEmpty ? null : description,
+      clearDescription: description.isEmpty,
+      suggestedOrder: widget.allowsSuggestedOrder ? order : null,
+      clearOrder: widget.allowsSuggestedOrder && order == null,
+    );
     if (!mounted) return;
     if (result == null) {
       Navigator.pop(context);
@@ -504,6 +516,9 @@ class _TopicEditSheetState extends State<_TopicEditSheet> {
       children: [
         const _FieldLabel('Name'),
         _TextInput(controller: _nameCtrl, hint: 'Topic name'),
+        const SizedBox(height: 14),
+        const _FieldLabel('Description'),
+        _TextInput(controller: _descriptionCtrl, hint: 'Optional — what this topic covers…', minLines: 3, maxLines: 6),
         if (widget.allowsSuggestedOrder) ...[
           const SizedBox(height: 14),
           const _FieldLabel('Suggested order'),

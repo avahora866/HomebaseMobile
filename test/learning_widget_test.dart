@@ -143,16 +143,23 @@ void main() {
 
     // Mornay: a rated leaf in a field with logs and suggested order.
     expect(find.text('Mornay'), findsOneWidget);
+    expect(find.text('Béchamel finished with cheese.'), findsOneWidget);
     expect(find.text('Set by hand — this is a leaf topic. Tap the same dot again to clear it.'), findsOneWidget);
     expect(find.byKey(const Key('confidence-dot-1')), findsOneWidget);
     expect(find.text('Suggested order 10'), findsOneWidget);
     expect(find.text('Gruyère melts smoother than cheddar here.'), findsOneWidget);
     expect(find.text('23 Sep 2026'), findsOneWidget);
+    // The list builds lazily — scroll down to the bottom button, then back up to the breadcrumb.
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('+ Add Subtopic'), 200, scrollable: list);
     expect(find.text('+ Add Subtopic'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('MOTHER SAUCES'), -200, scrollable: list);
+    await tester.pumpAndSettle();
 
     // Jump two levels up via the breadcrumb.
     await tester.tap(find.text('MOTHER SAUCES'));
     await tester.pumpAndSettle();
+    expect(find.text('Add a description'), findsOneWidget);
     expect(find.text('DERIVED · READ-ONLY'), findsOneWidget);
     expect(find.text('Averaged from 2 subtopics. Unrated subtopics are excluded.'), findsOneWidget);
     expect(find.byKey(const Key('confidence-dot-1')), findsNothing);
@@ -162,6 +169,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('MOTHER SAUCES'), findsOneWidget);
     expect(find.text('Averaged from 1 subtopic. Unrated subtopics are excluded.'), findsOneWidget);
+  });
+
+  testWidgets('Tapping the description opens the edit sheet with it filled in', (WidgetTester tester) async {
+    usePhone(tester);
+    final provider = LearningProvider()..seedDetailForTest(SpecialisationDetail.fromJson(frenchJson()));
+    await pumpScreen(tester, provider, const TopicDetailScreen(specialisationId: 3, topicId: 3));
+
+    await tester.tap(find.text('Béchamel finished with cheese.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Topic'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Béchamel finished with cheese.'), findsOneWidget);
+    expect(find.text('Suggested order'), findsOneWidget);
   });
 
   testWidgets('Adding a subtopic to a hand-rated leaf warns the rating will be discarded',

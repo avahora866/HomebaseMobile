@@ -65,6 +65,13 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
     if (error == null) navigator.pop();
   }
 
+  void _edit(SpecialisationDetail detail, Topic topic) => showTopicEditSheet(
+        context,
+        provider: _provider,
+        topic: topic,
+        allowsSuggestedOrder: detail.capabilities.allowsSuggestedOrder,
+      );
+
   void _addSubtopic(SpecialisationDetail detail, Topic topic) {
     showNameSheet(
       context,
@@ -131,12 +138,7 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                             style: AppTypography.heading(17), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       GestureDetector(
-                        onTap: () => showTopicEditSheet(
-                          context,
-                          provider: provider,
-                          topic: topic,
-                          allowsSuggestedOrder: detail.capabilities.allowsSuggestedOrder,
-                        ),
+                        onTap: () => _edit(detail, topic),
                         child: const Icon(Icons.edit_outlined, size: 19, color: AppColors.text),
                       ),
                       const SizedBox(width: 14),
@@ -165,6 +167,14 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 40),
       children: [
         _Breadcrumb(detail: detail, topic: topic, onSelect: _goTo),
+        const SizedBox(height: 10),
+        GestureDetector(
+          onTap: () => _edit(detail, topic),
+          child: topic.description != null
+              ? Text(topic.description!, style: AppTypography.body(13.5, color: AppColors.ink(0.75)).copyWith(height: 1.5))
+              : Text('Add a description',
+                  style: AppTypography.body(13, color: AppColors.ink(0.45)).copyWith(fontStyle: FontStyle.italic)),
+        ),
         const SizedBox(height: 14),
         _ConfidenceCard(
           topic: topic,

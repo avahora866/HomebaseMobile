@@ -42,6 +42,8 @@ void main() {
       expect(detail.rollupRating, 2.5);
       expect(detail.topics.map((t) => t.name), ['Mother Sauces', 'Béchamel', 'Mornay', 'Velouté']);
       final mornay = detail.topic(3)!;
+      expect(mornay.description, 'Béchamel finished with cheese.');
+      expect(detail.topic(1)!.description, isNull);
       expect(mornay.prerequisiteIds, [2]);
       expect(mornay.logs.single.note, 'Gruyère melts smoother than cheddar here.');
       expect(detail.projectLinks.single.projectStatus, ProjectStatus.inProgress);

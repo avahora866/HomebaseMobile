@@ -14,6 +14,7 @@ Map<String, dynamic> _topic(
   int id,
   String name, {
   int? parent,
+  String? description,
   int depth = 0,
   int? rating,
   double? effective,
@@ -28,6 +29,7 @@ Map<String, dynamic> _topic(
       'id': id,
       'parentTopicId': parent,
       'name': name,
+      'description': description,
       'suggestedOrder': order,
       'confidenceRating': rating,
       'effectiveRating': effective ?? rating?.toDouble(),
@@ -71,7 +73,7 @@ Map<String, dynamic> frenchJson() => {
       'topics': [
         _topic(1, 'Mother Sauces', effective: 2.5, derived: true, order: 10),
         _topic(2, 'Béchamel', parent: 1, depth: 1, effective: 3, derived: true, order: 10),
-        _topic(3, 'Mornay', parent: 2, depth: 2, rating: 3, order: 10, prereqs: [
+        _topic(3, 'Mornay', parent: 2, depth: 2, rating: 3, order: 10, description: 'Béchamel finished with cheese.', prereqs: [
           2
         ], logs: [
           {'id': 1, 'createdAt': '2026-09-23T09:31:00', 'note': 'Gruyère melts smoother than cheddar here.'},

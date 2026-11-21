@@ -127,16 +127,20 @@ class LearningProvider extends ChangeNotifier {
   Future<String?> createTopic(int specialisationId, String name, {int? parentTopicId}) =>
       _detailWrite(() => _api.post('/learning/specialisations/$specialisationId/topics', {
             'name': name,
+            'description': null,
             'parentTopicId': parentTopicId,
             'suggestedOrder': null,
             'confidenceRating': null,
           }));
 
   /// The server's topic PUT is a full replace, so anything not passed keeps
-  /// its stored value. Pass [clearOrder] / [clearRating] to set those to null.
+  /// its stored value. Pass [clearDescription] / [clearOrder] / [clearRating]
+  /// to set those to null.
   Future<String?> updateTopic(
     Topic topic, {
     String? name,
+    String? description,
+    bool clearDescription = false,
     int? suggestedOrder,
     bool clearOrder = false,
     int? confidenceRating,
@@ -144,6 +148,7 @@ class LearningProvider extends ChangeNotifier {
   }) =>
       _detailWrite(() => _api.put('/learning/topics/${topic.id}', {
             'name': name ?? topic.name,
+            'description': clearDescription ? null : (description ?? topic.description),
             'parentTopicId': topic.parentTopicId,
             'suggestedOrder': clearOrder ? null : (suggestedOrder ?? topic.suggestedOrder),
             'confidenceRating': clearRating ? null : (confidenceRating ?? topic.confidenceRating),

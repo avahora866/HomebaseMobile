@@ -237,6 +237,7 @@ class Topic {
   final int id;
   final int? parentTopicId;
   final String name;
+  final String? description;
   final int? suggestedOrder;
 
   /// The stored 1–5 rating — only ever set on a leaf.
@@ -263,6 +264,7 @@ class Topic {
     required this.id,
     required this.parentTopicId,
     required this.name,
+    this.description,
     required this.suggestedOrder,
     required this.confidenceRating,
     required this.effectiveRating,
@@ -279,6 +281,7 @@ class Topic {
         id: json['id'] as int,
         parentTopicId: json['parentTopicId'] as int?,
         name: json['name'] as String,
+        description: json['description'] as String?,
         suggestedOrder: json['suggestedOrder'] as int?,
         confidenceRating: json['confidenceRating'] as int?,
         effectiveRating: (json['effectiveRating'] as num?)?.toDouble(),
