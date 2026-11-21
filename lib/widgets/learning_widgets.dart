@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/learning.dart';
 import '../providers/learning_provider.dart';
+import '../providers/project_provider.dart';
+import '../screens/project_detail_screen.dart';
 import '../theme/app_theme.dart';
 import 'atoms.dart';
 import 'searchable_picker_sheet.dart';
+import 'slide_route.dart';
 
 /// A section kicker with an optional accent action on the right — the same
 /// pattern as the project detail screen's "TASKS … + Add Task".
@@ -36,41 +40,70 @@ class LearningSectionHeader extends StatelessWidget {
 }
 
 /// A linked project: name, its live project-tracker status, and an unlink
-/// button. Unlinking never touches the project itself.
+/// button. Tapping the row opens the project; unlinking never touches it.
 class ProjectLinkRow extends StatelessWidget {
   final ProjectLink link;
+  final VoidCallback onOpen;
   final VoidCallback onUnlink;
-  const ProjectLinkRow({super.key, required this.link, required this.onUnlink});
+  const ProjectLinkRow({super.key, required this.link, required this.onOpen, required this.onUnlink});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.field),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(link.projectName,
-                style: AppTypography.body(13, weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          OutlineTag(link.projectStatus.label),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onUnlink,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Icon(Icons.close_rounded, size: 16, color: AppColors.ink(0.5)),
+    return GestureDetector(
+      onTap: onOpen,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppRadius.field),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(link.projectName,
+                  style: AppTypography.body(13, weight: FontWeight.w600, color: AppColors.accent),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
             ),
-          ),
-        ],
+            OutlineTag(link.projectStatus.label),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onUnlink,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Icon(Icons.close_rounded, size: 16, color: AppColors.ink(0.5)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// Opens a linked project's page in the project tracker. That screen reads
+/// from [ProjectProvider], so its list is loaded first when the project isn't
+/// in it (e.g. the tracker hasn't been opened this session). The
+/// specialisation is reloaded on the way back, so a renamed, re-statused or
+/// deleted project shows up correctly.
+Future<void> openLinkedProject(BuildContext context, ProjectLink link, int specialisationId) async {
+  final projects = context.read<ProjectProvider>();
+  final learning = context.read<LearningProvider>();
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  bool known() => projects.projects.any((p) => p.id == link.projectId);
+  if (!known()) await projects.load();
+  if (!known()) {
+    messenger.showSnackBar(SnackBar(
+        content: Text(projects.status == ProjectTrackerStatus.error
+            ? (projects.errorMessage ?? "Couldn't load projects")
+            : "That project no longer exists")));
+    return;
+  }
+  await navigator.push(slideRoute(ProjectDetailScreen(projectId: link.projectId)));
+  await learning.loadSpecialisation(specialisationId);
 }
 
 /// Lets the user pick one of [ids] from the shared searchable picker, which

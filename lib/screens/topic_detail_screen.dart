@@ -294,7 +294,11 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
             Text('No projects linked.', style: AppTypography.body(13, color: AppColors.ink(0.5)))
           else
             for (final link in topic.projectLinks)
-              ProjectLinkRow(link: link, onUnlink: () => _write(() => _provider.unlinkProject(link.id))),
+              ProjectLinkRow(
+                link: link,
+                onOpen: () => openLinkedProject(context, link, detail.id),
+                onUnlink: () => _write(() => _provider.unlinkProject(link.id)),
+              ),
         ],
         const SizedBox(height: 26),
         _AddSubtopicButton(

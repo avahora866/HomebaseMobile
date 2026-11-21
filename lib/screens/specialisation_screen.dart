@@ -233,6 +233,7 @@ class _SpecialisationScreenState extends State<SpecialisationScreen> {
             for (final link in detail.projectLinks)
               ProjectLinkRow(
                 link: link,
+                onOpen: () => openLinkedProject(context, link, detail.id),
                 onUnlink: () => _unlinkProject(provider, link),
               ),
         ],

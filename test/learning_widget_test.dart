@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import 'package:homebase_mobile/main.dart';
 import 'package:homebase_mobile/models/learning.dart';
+import 'package:homebase_mobile/models/project.dart' as pm;
 import 'package:homebase_mobile/providers/learning_provider.dart';
+import 'package:homebase_mobile/providers/project_provider.dart';
 import 'package:homebase_mobile/screens/learning_path_screen.dart';
 import 'package:homebase_mobile/screens/specialisation_screen.dart';
 import 'package:homebase_mobile/screens/topic_detail_screen.dart';
@@ -198,6 +200,69 @@ void main() {
     expect(find.text('New Subtopic'), findsOneWidget);
     expect(find.text('Under Mother Sauces › Béchamel › Mornay.'), findsOneWidget);
     expect(find.textContaining('Adding a subtopic discards that rating'), findsOneWidget);
+  });
+
+  testWidgets('Tapping a linked project opens its project page, and Back returns to the topic',
+      (WidgetTester tester) async {
+    // Wider than a phone: the project page's status tabs overflow 390px in the test font (much
+    // wider than Archivo), which is why the existing project-page tests use a wide view too.
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime(2026, 1, 1);
+    final learning = LearningProvider()..seedDetailForTest(SpecialisationDetail.fromJson(dronesJson()));
+    final projects = ProjectProvider()
+      ..seedProjectsForTest(categories: [pm.ProjectCategory(id: 1, name: 'Hobbies')], projects: [
+        pm.Project(
+          id: 8,
+          name: 'FPV quad build',
+          description: 'Five-inch freestyle quad.',
+          status: pm.ProjectStatus.inProgress,
+          categoryId: 1,
+          categoryName: 'Hobbies',
+          taskCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<LearningProvider>.value(value: learning),
+        ChangeNotifierProvider<ProjectProvider>.value(value: projects),
+      ],
+      child: MaterialApp(theme: AppTheme.theme, home: const TopicDetailScreen(specialisationId: 6, topicId: 11)),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('FPV quad build'));
+    await tester.pumpAndSettle();
+    expect(find.text('Five-inch freestyle quad.'), findsOneWidget); // the project page
+    expect(find.text('+ Add Task'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('ESC & Motor Tuning'), findsOneWidget);
+  });
+
+  testWidgets("A linked project that can't be loaded shows a message instead of a blank page",
+      (WidgetTester tester) async {
+    usePhone(tester);
+    final learning = LearningProvider()..seedDetailForTest(SpecialisationDetail.fromJson(dronesJson()));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<LearningProvider>.value(value: learning),
+        ChangeNotifierProvider<ProjectProvider>(create: (_) => ProjectProvider()),
+      ],
+      child: MaterialApp(theme: AppTheme.theme, home: const TopicDetailScreen(specialisationId: 6, topicId: 11)),
+    ));
+    await tester.pumpAndSettle();
+
+    // No network in tests, so loading the project list fails.
+    await tester.tap(find.text('FPV quad build'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text('ESC & Motor Tuning'), findsOneWidget);
   });
 
   testWidgets('A flat field hides logs and blocks subtopics', (WidgetTester tester) async {
