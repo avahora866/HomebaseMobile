@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homebase_mobile/models/budget.dart';
 import 'package:homebase_mobile/providers/budget_provider.dart';
 
-BudgetTransaction _tx(int id, DateTime date, {String tags = ''}) => BudgetTransaction(
+BudgetTransaction _tx(int id, DateTime date, {String tags = '', double amount = -10}) =>
+    BudgetTransaction(
       id: id,
       date: date,
-      amount: -10,
+      amount: amount,
       description: 'Transaction $id',
       source: 'test',
       tags: tags,
@@ -90,5 +91,36 @@ void main() {
     expect(_tx(1, mon5).weekdayLabel, 'Mon');
     expect(_tx(2, tue6).weekdayLabel, 'Tue');
     expect(_tx(3, fri9).weekdayLabel, 'Fri');
+  });
+
+  test('filtersActive is false with no filters and true once one is set', () {
+    expect(budget.filtersActive, isFalse);
+
+    budget.setSearchQuery('   ');
+    expect(budget.filtersActive, isFalse);
+
+    budget.toggleWeekday(DateTime.monday);
+    expect(budget.filtersActive, isTrue);
+
+    budget.clearWeekdays();
+    expect(budget.filtersActive, isFalse);
+  });
+
+  test('filteredSummary totals only the filtered transactions', () {
+    budget.summary = BudgetSummary(month: '2026-01', totalIncome: 50, totalSpending: 100, netFlow: -50);
+    budget.transactions = [
+      _tx(1, mon5, tags: 'food', amount: -30),
+      _tx(2, tue6, tags: 'food', amount: -20),
+      _tx(3, fri9, tags: 'food', amount: 5), // refund
+      _tx(4, mon12, tags: 'travel', amount: -50),
+    ];
+    budget.toggleTag('food');
+
+    final filtered = budget.filteredSummary;
+    expect(filtered.totalSpending, 50);
+    expect(filtered.totalIncome, 5);
+    expect(filtered.netFlow, -45);
+    // The month's own summary is untouched by filtering.
+    expect(budget.summary!.totalSpending, 100);
   });
 }
