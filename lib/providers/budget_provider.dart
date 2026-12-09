@@ -50,6 +50,11 @@ class BudgetProvider extends ChangeNotifier {
     return tags.toList()..sort();
   }
 
+  /// The tag chips to show: this month's tags plus any still selected from
+  /// another month. Without the latter, a selected tag that isn't used this
+  /// month would keep filtering with no chip left to unselect it.
+  List<String> get tagChips => {...availableTags, ...selectedTags}.toList()..sort();
+
   List<BudgetTransaction> get filteredTransactions {
     final query = searchQuery.trim().toLowerCase();
     final filtered = transactions.where((t) {
@@ -69,6 +74,35 @@ class BudgetProvider extends ChangeNotifier {
       return sortAscending ? cmp : -cmp;
     });
     return filtered;
+  }
+
+  /// True when any filter is narrowing the list. Sorting doesn't count.
+  bool get filtersActive =>
+      searchQuery.trim().isNotEmpty ||
+      subscriptionOnly ||
+      selectedTags.isNotEmpty ||
+      selectedWeekdays.isNotEmpty ||
+      selectedDate != null;
+
+  /// Income/spending/net over [filteredTransactions] only, with the same
+  /// sign convention as the month's [summary]. The month's [summary] itself
+  /// is left alone, so both can be shown side by side.
+  BudgetSummary get filteredSummary {
+    var income = 0.0;
+    var spending = 0.0;
+    for (final t in filteredTransactions) {
+      if (t.amount > 0) {
+        income += t.amount;
+      } else {
+        spending += t.amount;
+      }
+    }
+    return BudgetSummary(
+      month: summary?.month ?? '',
+      totalIncome: income,
+      totalSpending: spending.abs(),
+      netFlow: income + spending,
+    );
   }
 
   void setSearchQuery(String value) {
