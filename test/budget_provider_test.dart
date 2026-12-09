@@ -123,4 +123,20 @@ void main() {
     // The month's own summary is untouched by filtering.
     expect(budget.summary!.totalSpending, 100);
   });
+
+  test('a selected tag keeps its chip in a month that does not use it', () {
+    budget.transactions = [_tx(1, mon5, tags: 'food'), _tx(2, tue6, tags: 'travel')];
+    budget.toggleTag('travel');
+
+    // Simulate the next month's data arriving without any 'travel' transactions.
+    budget.transactions = [_tx(3, fri9, tags: 'food')];
+
+    expect(budget.availableTags, ['food']);
+    expect(budget.tagChips, ['food', 'travel']);
+    expect(budget.filteredTransactions, isEmpty);
+
+    budget.toggleTag('travel');
+    expect(budget.tagChips, ['food']);
+    expect(budget.filteredTransactions.map((t) => t.id), [3]);
+  });
 }

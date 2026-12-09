@@ -50,6 +50,11 @@ class BudgetProvider extends ChangeNotifier {
     return tags.toList()..sort();
   }
 
+  /// The tag chips to show: this month's tags plus any still selected from
+  /// another month. Without the latter, a selected tag that isn't used this
+  /// month would keep filtering with no chip left to unselect it.
+  List<String> get tagChips => {...availableTags, ...selectedTags}.toList()..sort();
+
   List<BudgetTransaction> get filteredTransactions {
     final query = searchQuery.trim().toLowerCase();
     final filtered = transactions.where((t) {

@@ -183,7 +183,7 @@ class _FilterBar extends StatelessWidget {
               selected: budget.subscriptionOnly,
               onTap: budget.toggleSubscriptionOnly,
             ),
-            for (final tag in budget.availableTags)
+            for (final tag in budget.tagChips)
               _FilterChip(
                 label: tag,
                 selected: budget.selectedTags.contains(tag),
