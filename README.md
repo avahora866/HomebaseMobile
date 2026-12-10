@@ -11,6 +11,9 @@ rounded corners on every card, field and result surface.
 
 # Build command
 flutter build apk --dart-define-from-file=.env
+
+Release builds are signed with the permanent release key — set it up once per machine (see
+[Release signing](#3-release-signing)) or the build stops and tells you what's missing.
 ---
 
 ## Setup
@@ -36,6 +39,40 @@ flutter pub get
 flutter run
 ```
 
+### 3. Release signing
+
+Every release APK must be signed with the **same** key — Android refuses to install an update signed
+with a different one, so you'd have to uninstall first. Flutter's default debug key is generated per
+machine, which is why a build from a new computer (or a fresh cloud session) wouldn't install over
+the app. The release build therefore uses one permanent key, kept out of the repo:
+
+1. **Create the keystore once** — outside the repo, with a JDK's `keytool` (Android Studio bundles
+   one in `jbr/bin`). It asks for a password and a name; the name is just a label.
+
+   ```bash
+   keytool -genkeypair -v -keystore ~/homebase-release.jks -alias homebase \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+   On Windows (PowerShell): `keytool -genkeypair -v -keystore $env:USERPROFILE\homebase-release.jks -alias homebase -keyalg RSA -keysize 2048 -validity 10000`
+
+2. **Point the build at it** — copy `android/key.properties.example` to `android/key.properties`
+   and fill in the keystore's path and password (`storePassword` and `keyPassword` are the same
+   unless you chose otherwise). `key.properties` and keystore files are gitignored; never commit
+   them — this repo is public.
+
+3. **Back both up** — the `.jks` file and its password, e.g. in your password manager. Lose them and
+   the next build can't update the installed app (you'd uninstall once and switch to a new key).
+
+4. **Switch over once** — the copy already on your phone was signed with a debug key, so uninstall it
+   before installing the first release-key build. After that, every new APK installs over the top.
+   Nothing is lost: the app keeps everything on the server (only `.env` is bundled, at build time).
+
+`flutter build apk` then signs with that key; check with
+`apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk` (in the Android SDK's
+`build-tools`) — the SHA-256 digest should be the same on every build. A release build without
+`android/key.properties` fails on purpose; `flutter build apk --debug` still works for a quick test.
+
 ---
 
 ## 📁 Project structure
@@ -50,10 +87,12 @@ lib/
 │   ├── budget.dart                  # Monthly summary + transaction models
 │   ├── job.dart                     # Job data model
 │   ├── job_param.dart               # Job parameter model
+│   ├── learning.dart                # Learning Path fields/specialisations/topics + rating helpers
 │   └── net_worth.dart               # Net worth account/category/summary models
 ├── providers/
 │   ├── budget_provider.dart         # Budget month/filter/sort state (read-only)
 │   ├── job_provider.dart            # Job running logic, param option fetching
+│   ├── learning_provider.dart       # Learning Path fields + cached specialisations, all writes
 │   └── net_worth_provider.dart      # Net worth accounts + add/edit/delete
 ├── services/
 │   └── api_service.dart             # HTTP client wrapper
@@ -66,6 +105,9 @@ lib/
 │   ├── job_detail_screen.dart       # Run a job, view results
 │   ├── budget_screen.dart           # Finance → Budget (read-only)
 │   ├── net_worth_screen.dart        # Finance → Net Worth (add/edit/delete)
+│   ├── learning_path_screen.dart    # Learning Path → fields overview
+│   ├── specialisation_screen.dart   # Learning Path → one specialisation's topic tree
+│   ├── topic_detail_screen.dart     # Learning Path → one topic (rate, subtopics, prereqs, logs, links)
 │   └── settings_screen.dart         # About / server info
 └── widgets/                         # Job card, param form, result cards, etc.
 ```
@@ -73,6 +115,14 @@ lib/
 The drawer groups the two finance screens under a **Finance** parent: **Budget** (read-only
 month summary + transactions) and **Net Worth** (the hand-maintained balances behind
 `finance/networth`, fully editable from the phone).
+
+**Learning Path** mirrors HomebaseWeb's section on the same `/learning/**` endpoints: fields →
+specialisations → nested topics with 1–5 confidence ratings. Only leaf topics are rated by hand
+(tap a dot; tap it again to clear); anything with subtopics shows the server's derived average,
+read-only. Prerequisites, logs, suggested order, project links and subtopic nesting appear only
+where the field's capabilities allow them, and the server enforces the same rules. On a topic,
+tapping a subtopic or any ancestor in the breadcrumb switches topics in place, so Back always
+returns to the tree.
 
 ## ✏️ The two files you'll usually touch
 
