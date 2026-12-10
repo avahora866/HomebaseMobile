@@ -11,6 +11,9 @@ rounded corners on every card, field and result surface.
 
 # Build command
 flutter build apk --dart-define-from-file=.env
+
+Release builds are signed with the permanent release key — set it up once per machine (see
+[Release signing](#3-release-signing)) or the build stops and tells you what's missing.
 ---
 
 ## Setup
@@ -35,6 +38,40 @@ need to pass anything on the command line.
 flutter pub get
 flutter run
 ```
+
+### 3. Release signing
+
+Every release APK must be signed with the **same** key — Android refuses to install an update signed
+with a different one, so you'd have to uninstall first. Flutter's default debug key is generated per
+machine, which is why a build from a new computer (or a fresh cloud session) wouldn't install over
+the app. The release build therefore uses one permanent key, kept out of the repo:
+
+1. **Create the keystore once** — outside the repo, with a JDK's `keytool` (Android Studio bundles
+   one in `jbr/bin`). It asks for a password and a name; the name is just a label.
+
+   ```bash
+   keytool -genkeypair -v -keystore ~/homebase-release.jks -alias homebase \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+
+   On Windows (PowerShell): `keytool -genkeypair -v -keystore $env:USERPROFILE\homebase-release.jks -alias homebase -keyalg RSA -keysize 2048 -validity 10000`
+
+2. **Point the build at it** — copy `android/key.properties.example` to `android/key.properties`
+   and fill in the keystore's path and password (`storePassword` and `keyPassword` are the same
+   unless you chose otherwise). `key.properties` and keystore files are gitignored; never commit
+   them — this repo is public.
+
+3. **Back both up** — the `.jks` file and its password, e.g. in your password manager. Lose them and
+   the next build can't update the installed app (you'd uninstall once and switch to a new key).
+
+4. **Switch over once** — the copy already on your phone was signed with a debug key, so uninstall it
+   before installing the first release-key build. After that, every new APK installs over the top.
+   Nothing is lost: the app keeps everything on the server (only `.env` is bundled, at build time).
+
+`flutter build apk` then signs with that key; check with
+`apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk` (in the Android SDK's
+`build-tools`) — the SHA-256 digest should be the same on every build. A release build without
+`android/key.properties` fails on purpose; `flutter build apk --debug` still works for a quick test.
 
 ---
 

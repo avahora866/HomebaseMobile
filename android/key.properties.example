@@ -1,0 +1,6 @@
+# Copy to android/key.properties (gitignored) and fill in — see README → Release signing.
+# storeFile can be absolute, or relative to this android/ folder. Keep the keystore outside the repo.
+storeFile=/absolute/path/to/homebase-release.jks
+storePassword=
+keyAlias=homebase
+keyPassword=
