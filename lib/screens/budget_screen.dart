@@ -74,6 +74,14 @@ class _BudgetScreenState extends State<BudgetScreen> {
                         if (budget.summary != null) _SummaryCard(summary: budget.summary!),
                         const SizedBox(height: 24),
                         _FilterBar(budget: budget),
+                        if (budget.filtersActive) ...[
+                          const SizedBox(height: 14),
+                          _FilteredTotalsCard(
+                            filtered: budget.filteredSummary,
+                            count: budget.filteredTransactions.length,
+                            monthSpending: budget.summary?.totalSpending,
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         _SortBar(budget: budget),
                         const SizedBox(height: 14),
@@ -175,7 +183,7 @@ class _FilterBar extends StatelessWidget {
               selected: budget.subscriptionOnly,
               onTap: budget.toggleSubscriptionOnly,
             ),
-            for (final tag in budget.availableTags)
+            for (final tag in budget.tagChips)
               _FilterChip(
                 label: tag,
                 selected: budget.selectedTags.contains(tag),
@@ -446,6 +454,66 @@ class _SummaryRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Totals for just the filtered transactions, shown under the filters while
+/// any are active. The month's summary card above stays as-is.
+class _FilteredTotalsCard extends StatelessWidget {
+  final BudgetSummary filtered;
+  final int count;
+  final double? monthSpending;
+  const _FilteredTotalsCard({required this.filtered, required this.count, this.monthSpending});
+
+  @override
+  Widget build(BuildContext context) {
+    final share = (monthSpending != null && monthSpending! > 0)
+        ? (filtered.totalSpending / monthSpending! * 100).round()
+        : null;
+    final hasIncome = filtered.totalIncome > 0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.accent),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Filtered · $count transaction${count == 1 ? '' : 's'}',
+                style: AppTypography.body(12, weight: FontWeight.w600, color: AppColors.ink(0.65)),
+              ),
+              const Spacer(),
+              if (share != null)
+                Text(
+                  '$share% of month\'s spending',
+                  style: AppTypography.body(12, color: AppColors.ink(0.55)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (hasIncome) ...[
+            _SummaryRow(label: 'Income', amount: filtered.totalIncome, accent: true),
+            const SizedBox(height: 8),
+          ],
+          _SummaryRow(label: 'Spending', amount: filtered.totalSpending, bold: !hasIncome),
+          if (hasIncome) ...[
+            const SizedBox(height: 8),
+            _SummaryRow(
+              label: 'Net',
+              amount: filtered.netFlow,
+              accent: filtered.netFlow >= 0,
+              bold: true,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
