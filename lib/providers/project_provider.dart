@@ -10,7 +10,9 @@ enum ProjectTrackerStatus { idle, loading, success, error }
 /// open project's tasks by project id so navigating back to Tracker Home
 /// and back into a project doesn't force a re-fetch.
 class ProjectProvider extends ChangeNotifier {
-  final ApiService _api = ApiService();
+  ProjectProvider({ApiService? api}) : _api = api ?? ApiService();
+
+  final ApiService _api;
 
   ProjectTrackerStatus status = ProjectTrackerStatus.idle;
   String? errorMessage;
@@ -80,7 +82,7 @@ class ProjectProvider extends ChangeNotifier {
 
   /// Returns the new category on success, or an error message on failure.
   Future<Object> createCategory(String name) async {
-    final response = await _api.post('/categories', {'name': name});
+    final response = await _post('/categories', {'name': name});
     if (response['success'] == true) {
       final category = ProjectCategory.fromJson(response['data'] as Map<String, dynamic>);
       categories = [...categories, category]..sort((a, b) => a.name.compareTo(b.name));
@@ -98,7 +100,7 @@ class ProjectProvider extends ChangeNotifier {
     required ProjectStatus status,
     required int categoryId,
   }) async {
-    final response = await _api.post('/projects', {
+    final response = await _post('/projects', {
       'name': name,
       'description': description,
       'status': status.toJson,
@@ -119,7 +121,7 @@ class ProjectProvider extends ChangeNotifier {
     required ProjectStatus status,
     required int categoryId,
   }) async {
-    final response = await _api.put('/projects/$id', {
+    final response = await _put('/projects/$id', {
       'name': name,
       'description': description,
       'status': status.toJson,
@@ -138,7 +140,7 @@ class ProjectProvider extends ChangeNotifier {
   /// confirmation dialog first in that case (driven off [Project.taskCount],
   /// no separate probe needed).
   Future<String?> deleteProject(int id, {bool confirm = false}) async {
-    final response = await _api.delete('/projects/$id${confirm ? '?confirm=true' : ''}');
+    final response = await _delete('/projects/$id${confirm ? '?confirm=true' : ''}');
     if (response['success'] == true) {
       projects = projects.where((p) => p.id != id).toList();
       _tasksByProject.remove(id);
@@ -154,15 +156,21 @@ class ProjectProvider extends ChangeNotifier {
     _tasksLoading[projectId] = true;
     notifyListeners();
 
-    final response = await _api.get('/projects/$projectId/tasks');
-    if (response['success'] == true) {
-      _tasksByProject[projectId] = (response['data'] as List<dynamic>)
-          .cast<Map<String, dynamic>>()
-          .map(Task.fromJson)
-          .toList();
+    try {
+      final response = await _api.get('/projects/$projectId/tasks');
+      if (response['success'] == true) {
+        _tasksByProject[projectId] = (response['data'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .map(Task.fromJson)
+            .toList();
+      }
+    } catch (_) {
+      // Offline or unreachable: keep whatever is cached. Leaving the flag set
+      // would spin the project screen's loader forever.
+    } finally {
+      _tasksLoading[projectId] = false;
+      notifyListeners();
     }
-    _tasksLoading[projectId] = false;
-    notifyListeners();
   }
 
   Future<String?> createTask(
@@ -173,7 +181,7 @@ class ProjectProvider extends ChangeNotifier {
     TaskPriority? priority,
     required List<Subtask> subtasks,
   }) async {
-    final response = await _api.post('/projects/$projectId/tasks', {
+    final response = await _post('/projects/$projectId/tasks', {
       'title': title,
       'description': description,
       'status': status.toJson,
@@ -198,7 +206,7 @@ class ProjectProvider extends ChangeNotifier {
     TaskPriority? priority,
     required List<Subtask> subtasks,
   }) async {
-    final response = await _api.put('/tasks/${task.id}', {
+    final response = await _put('/tasks/${task.id}', {
       'title': title,
       'description': description,
       'status': status.toJson,
@@ -219,7 +227,7 @@ class ProjectProvider extends ChangeNotifier {
   }
 
   Future<String?> deleteTask(Task task) async {
-    final response = await _api.delete('/tasks/${task.id}');
+    final response = await _delete('/tasks/${task.id}');
     if (response['success'] == true) {
       _tasksByProject[task.projectId] =
           tasksFor(task.projectId).where((t) => t.id != task.id).toList();
@@ -228,6 +236,24 @@ class ProjectProvider extends ChangeNotifier {
       return null;
     }
     return response['error'].toString();
+  }
+
+  // Writes go through these, so a thrown network error (no connection, DNS,
+  // TLS) comes back as a failed response like any HTTP error. Callers then
+  // return an error message instead of throwing, which left the form sheets
+  // stuck in their saving state.
+  Future<Map<String, dynamic>> _post(String endpoint, Map<String, dynamic> body) =>
+      _safely(() => _api.post(endpoint, body));
+  Future<Map<String, dynamic>> _put(String endpoint, Map<String, dynamic> body) =>
+      _safely(() => _api.put(endpoint, body));
+  Future<Map<String, dynamic>> _delete(String endpoint) => _safely(() => _api.delete(endpoint));
+
+  Future<Map<String, dynamic>> _safely(Future<Map<String, dynamic>> Function() call) async {
+    try {
+      return await call();
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
   }
 
   bool _isActiveStatus(TaskStatus status) => status != TaskStatus.done;

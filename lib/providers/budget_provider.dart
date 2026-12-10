@@ -11,7 +11,9 @@ enum BudgetSortField { date, amount }
 /// current month. There is no write path here (no note/tag editing);
 /// that stays a desktop/API-only capability for now.
 class BudgetProvider extends ChangeNotifier {
-  final ApiService _api = ApiService();
+  BudgetProvider({ApiService? api}) : _api = api ?? ApiService();
+
+  final ApiService _api;
 
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   BudgetStatus status = BudgetStatus.idle;
@@ -168,7 +170,12 @@ class BudgetProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Changing month while a load is in flight starts another; only the latest
+  // may write, or a slower earlier month lands under the newer month's label.
+  int _latestLoad = 0;
+
   Future<void> load() async {
+    final loadId = ++_latestLoad;
     status = BudgetStatus.loading;
     errorMessage = null;
     notifyListeners();
@@ -184,6 +191,8 @@ class BudgetProvider extends ChangeNotifier {
         _api.get(
             '/finance/budget/transactions?from=${_isoDate(firstDay)}&to=${_isoDate(lastDay)}'),
       ]);
+
+      if (loadId != _latestLoad) return;
 
       final summaryResponse = results[0];
       final transactionsResponse = results[1];
@@ -202,6 +211,7 @@ class BudgetProvider extends ChangeNotifier {
                 .toString();
       }
     } catch (e) {
+      if (loadId != _latestLoad) return;
       status = BudgetStatus.error;
       errorMessage = e.toString();
     }

@@ -1,7 +1,9 @@
 # Homebase Mobile
 
-A Flutter client for [Homebase](https://github.com/avahora866/Homebase) — a personal dev tool for
-triggering server endpoint jobs (random media picks, interesting facts, Zettelkasten trunk notes).
+A Flutter (Android) client for [Homebase](https://github.com/avahora866/Homebase) — a personal,
+single-user app for triggering server endpoint jobs (random media picks, media search, interesting
+facts, Zettelkasten trunk notes) and for the budget, net worth, project tracker and learning path
+sections.
 This replaces the old `job_runner_mobile` app. The app only ever talks to the production Homebase
 server — there's no dev/local environment to switch between.
 
@@ -10,7 +12,9 @@ architectural, set in Archivo, a single green accent (`#178A4F`) on paper, stron
 rounded corners on every card, field and result surface.
 
 # Build command
-flutter build apk --dart-define-from-file=.env
+flutter build apk
+
+(`.env` is bundled as an asset, so no `--dart-define` is needed; nothing reads dart-defines.)
 
 Release builds are signed with the permanent release key — set it up once per machine (see
 [Release signing](#3-release-signing)) or the build stops and tells you what's missing.
@@ -88,12 +92,15 @@ lib/
 │   ├── job.dart                     # Job data model
 │   ├── job_param.dart               # Job parameter model
 │   ├── learning.dart                # Learning Path fields/specialisations/topics + rating helpers
-│   └── net_worth.dart               # Net worth account/category/summary models
+│   ├── net_worth.dart               # Net worth account/category/summary models
+│   ├── project.dart                 # Project tracker projects + categories
+│   └── task.dart                    # Project tracker tasks + subtasks
 ├── providers/
 │   ├── budget_provider.dart         # Budget month/filter/sort state (read-only)
 │   ├── job_provider.dart            # Job running logic, param option fetching
 │   ├── learning_provider.dart       # Learning Path fields + cached specialisations, all writes
-│   └── net_worth_provider.dart      # Net worth accounts + add/edit/delete
+│   ├── net_worth_provider.dart      # Net worth accounts + add/edit/delete
+│   └── project_provider.dart        # Projects, categories and per-project task cache, all writes
 ├── services/
 │   └── api_service.dart             # HTTP client wrapper
 ├── theme/
@@ -105,6 +112,9 @@ lib/
 │   ├── job_detail_screen.dart       # Run a job, view results
 │   ├── budget_screen.dart           # Finance → Budget (read-only)
 │   ├── net_worth_screen.dart        # Finance → Net Worth (add/edit/delete)
+│   ├── project_tracker_screen.dart  # Project Tracker → project list by category/status
+│   ├── project_detail_screen.dart   # Project Tracker → one project's tasks (add/edit/delete)
+│   ├── fanfiction_chapters_screen.dart # Chapter list for a fanfiction pick (see Known limitations)
 │   ├── learning_path_screen.dart    # Learning Path → fields overview
 │   ├── specialisation_screen.dart   # Learning Path → one specialisation's topic tree
 │   ├── topic_detail_screen.dart     # Learning Path → one topic (rate, subtopics, prereqs, logs, links)
@@ -148,4 +158,25 @@ Job(
 Jobs are grouped on the home screen by `JobCategory` (`media`, `interestingFact`, `cs`) in
 declaration order.
 
+## Tests
 
+```bash
+cp .env.example .env   # pubspec.yaml lists .env as an asset; the build fails if it's missing
+flutter test
+flutter analyze
+```
+
+The tests are unit and widget tests with no network. `BudgetProvider` and `ProjectProvider` take an
+optional `ApiService`, so tests can substitute a fake one.
+
+## Known limitations
+
+- **Secrets in the APK.** `.env` is bundled as a plain asset, so `X_INTERNAL_HEADER` and `GAS_SECRET`
+  can be read by anyone who has the APK. The Homebase server doesn't check `X-Internal-Header` at
+  all, so it doesn't protect anything there either.
+- Production only: the base URL is a constant in `app_config.dart`; there's no local/dev switch.
+- Budget is read-only on the phone (no notes, tags or statement upload; use HomebaseWeb).
+- HTTP requests have no timeout, so a hung connection leaves a screen loading until the OS gives up.
+- The fanfiction chapter list (`FanfictionChaptersScreen`) is only reachable when the server sends a
+  `chapters` list with a pick, which it currently never does — the screen is not reachable yet.
+- `flutter_markdown` is discontinued upstream; it still works but gets no updates.
