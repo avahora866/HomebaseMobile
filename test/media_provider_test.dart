@@ -277,4 +277,36 @@ void main() {
     await f;
     expect(p.itemsByType.containsKey('BOOK'), isFalse);
   });
+
+  test('a throwing optimistic step releases busy so later edits still go through', () async {
+    p.seedForTest(items: {'FANFICTION': [item(1), item(2)]});
+    final (updated, err) = await p.quickPatch(item(1), {'children': 5});
+    expect(updated, isNull);
+    expect(err, isNotNull);
+    expect(p.busy, isFalse);
+    expect(api.calls, isEmpty);
+    final f = p.quickPatch(item(2), {'rating': 3.0});
+    _FakeApi.ok(api.callTo('PATCH', '/media/items/2'), json(2, extra: {'rating': 3.0}));
+    expect((await f).$1!.rating, 3.0);
+  });
+
+  test('a failed load only sets error when its type is still selected', () async {
+    final a = p.selectType('FANFICTION');
+    final b = p.selectType('BOOK');
+    _FakeApi.refuse(api.callTo('GET', '/media/items?type=FANFICTION'), 'Old failure');
+    await a;
+    expect(p.error, isNull);
+    api.callTo('GET', '/media/items?type=BOOK').reply.completeError(Exception('down'));
+    await b;
+    expect(p.error, "Couldn't reach Homebase");
+  });
+
+  test('dispose cancels the waking timer and later completions do not notify', () async {
+    final f = p.selectType('FANFICTION');
+    p.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(p.waking, isFalse);
+    _FakeApi.ok(api.calls.last, []);
+    await f;
+  });
 }

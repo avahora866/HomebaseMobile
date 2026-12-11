@@ -31,6 +31,23 @@ class MediaProvider extends ChangeNotifier {
   bool _busy = false;
   bool get busy => _busy;
 
+  bool _disposed = false;
+  final Set<Timer> _timers = {};
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final t in _timers) {
+      t.cancel();
+    }
+    _timers.clear();
+    super.dispose();
+  }
+
   int _pending = 0;
   bool _typesLoaded = false;
   final Map<String, int> _latestRequest = {};
@@ -49,7 +66,7 @@ class MediaProvider extends ChangeNotifier {
       _typesLoaded = true;
     }
     if (items != null) itemsByType.addAll(items);
-    notifyListeners();
+    _notify();
   }
 
   // ── Loading ─────────────────────────────────────────────────────────
@@ -60,12 +77,16 @@ class MediaProvider extends ChangeNotifier {
   void Function() _beginRequest() {
     _pending++;
     loading = true;
-    final timer = Timer(wakingDelay, () {
+    late final Timer timer;
+    timer = Timer(wakingDelay, () {
+      _timers.remove(timer);
       waking = true;
-      notifyListeners();
+      _notify();
     });
+    _timers.add(timer);
     return () {
       timer.cancel();
+      _timers.remove(timer);
       _pending--;
       if (_pending == 0) {
         loading = false;
@@ -77,7 +98,7 @@ class MediaProvider extends ChangeNotifier {
   Future<void> loadTypes() async {
     if (_typesLoaded) return;
     final end = _beginRequest();
-    notifyListeners();
+    _notify();
     try {
       final response = await _api.get('/media/types');
       final failure = errorMessage(response);
@@ -94,7 +115,7 @@ class MediaProvider extends ChangeNotifier {
       error = errorMessage(e);
     }
     end();
-    notifyListeners();
+    _notify();
   }
 
   /// Selects [type] and loads its list unless cached; [force] reloads (Retry).
@@ -102,20 +123,20 @@ class MediaProvider extends ChangeNotifier {
     selectedType = type;
     if (itemsByType.containsKey(type) && !force) {
       error = null;
-      notifyListeners();
+      _notify();
       return;
     }
     final seq = (_latestRequest[type] ?? 0) + 1;
     _latestRequest[type] = seq;
     final end = _beginRequest();
     error = null;
-    notifyListeners();
+    _notify();
     try {
       final response = await _api.get('/media/items?type=$type');
       if (_latestRequest[type] == seq) {
         final failure = errorMessage(response);
         if (failure != null) {
-          error = failure;
+          if (selectedType == type) error = failure;
         } else {
           itemsByType[type] = [
             for (final e in response['data'] as List) MediaItem.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -123,10 +144,10 @@ class MediaProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
-      if (_latestRequest[type] == seq) error = errorMessage(e);
+      if (_latestRequest[type] == seq && selectedType == type) error = errorMessage(e);
     }
     end();
-    notifyListeners();
+    _notify();
   }
 
   // ── View ────────────────────────────────────────────────────────────
@@ -150,14 +171,14 @@ class MediaProvider extends ChangeNotifier {
     final type = selectedType;
     if (type == null) return;
     filtersByType[type] = filters;
-    notifyListeners();
+    _notify();
   }
 
   void setSort(String sort) {
     final type = selectedType;
     if (type == null) return;
     sortByType[type] = sort;
-    notifyListeners();
+    _notify();
   }
 
   // ── Items ───────────────────────────────────────────────────────────
@@ -170,7 +191,7 @@ class MediaProvider extends ChangeNotifier {
       if (failure != null) return (null, failure);
       final item = _parse(response['data'], null);
       _replaceCached(item);
-      notifyListeners();
+      _notify();
       return (item, null);
     } catch (e) {
       return (null, errorMessage(e));
@@ -202,27 +223,25 @@ class MediaProvider extends ChangeNotifier {
     if (_busy) return (null, null);
     _busy = true;
     final before = _cached(item) ?? item;
-    if (patch.isNotEmpty) _replaceCached(_withRaw(before, patch));
-    notifyListeners();
-    (MediaItem?, String?) result;
     try {
+      if (patch.isNotEmpty) _replaceCached(_withRaw(before, patch));
+      _notify();
       final response = await call();
       final failure = errorMessage(response);
       if (failure != null) {
         _rollback(before, patch.keys);
-        result = (null, failure);
-      } else {
-        final updated = _parse(response['data'], before);
-        _replaceCached(updated);
-        result = (updated, null);
+        return (null, failure);
       }
+      final updated = _parse(response['data'], before);
+      _replaceCached(updated);
+      return (updated, null);
     } catch (e) {
       _rollback(before, patch.keys);
-      result = (null, errorMessage(e));
+      return (null, errorMessage(e));
+    } finally {
+      _busy = false;
+      _notify();
     }
-    _busy = false;
-    notifyListeners();
-    return result;
   }
 
   /// `(item, null)` on success; the new item is appended if its type's list
@@ -235,7 +254,7 @@ class MediaProvider extends ChangeNotifier {
       final item = _parse(response['data'], null);
       final list = itemsByType[item.mediaType];
       if (list != null) itemsByType[item.mediaType] = [...list, item];
-      notifyListeners();
+      _notify();
       return (item, null);
     } catch (e) {
       return (null, errorMessage(e));
@@ -247,7 +266,7 @@ class MediaProvider extends ChangeNotifier {
   Future<(bool, String?)> delete(MediaItem item) async {
     if (_busy) return (false, null);
     _busy = true;
-    notifyListeners();
+    _notify();
     (bool, String?) result;
     try {
       final response = await _api.delete('/media/items/${item.id}');
@@ -263,7 +282,7 @@ class MediaProvider extends ChangeNotifier {
       result = (false, errorMessage(e));
     }
     _busy = false;
-    notifyListeners();
+    _notify();
     return result;
   }
 
