@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'providers/budget_provider.dart';
 import 'providers/job_provider.dart';
 import 'providers/learning_provider.dart';
+import 'providers/media_provider.dart';
 import 'providers/net_worth_provider.dart';
 import 'providers/project_provider.dart';
 import 'screens/home_screen.dart';
@@ -27,6 +28,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => NetWorthProvider()),
         ChangeNotifierProvider(create: (_) => ProjectProvider()),
         ChangeNotifierProvider(create: (_) => LearningProvider()),
+        ChangeNotifierProvider(create: (_) => MediaProvider()),
       ],
       child: MaterialApp(
         title: 'Homebase',

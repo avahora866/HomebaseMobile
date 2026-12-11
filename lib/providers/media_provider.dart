@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/media.dart';
+import '../services/api_service.dart';
+import '../utils/media_logic.dart';
+
+/// Owns the media screen's state: the type rules, each type's loaded list
+/// (cached until forced), per-type filters/sort, and item edits.
+///
+/// Calls never throw: failures come back as a message (see [errorMessage]).
+/// Edits (`quickPatch`, `caughtUp`, `save`, `delete`) are serialized — while
+/// one is in flight [busy] is true and further ones return immediately
+/// without a request, so a late response can't overwrite a newer change.
+class MediaProvider extends ChangeNotifier {
+  MediaProvider({ApiService? api, this.wakingDelay = const Duration(seconds: 5)}) : _api = api ?? ApiService();
+
+  final ApiService _api;
+  final Duration wakingDelay;
+
+  List<MediaTypeInfo> types = [];
+  String? selectedType;
+  final Map<String, List<MediaItem>> itemsByType = {};
+  bool loading = false;
+  bool waking = false;
+  String? error;
+  final Map<String, MediaFilters> filtersByType = {};
+  final Map<String, String> sortByType = {};
+
+  bool _busy = false;
+  bool get busy => _busy;
+
+  int _pending = 0;
+  bool _typesLoaded = false;
+  final Map<String, int> _latestRequest = {};
+
+  MediaTypeInfo? typeInfo(String type) {
+    for (final t in types) {
+      if (t.type == type) return t;
+    }
+    return null;
+  }
+
+  @visibleForTesting
+  void seedForTest({List<MediaTypeInfo>? types, Map<String, List<MediaItem>>? items}) {
+    if (types != null) {
+      this.types = types;
+      _typesLoaded = true;
+    }
+    if (items != null) itemsByType.addAll(items);
+    notifyListeners();
+  }
+
+  // ── Loading ─────────────────────────────────────────────────────────
+
+  /// Marks a request in flight; the returned callback ends it. [waking] turns
+  /// on if requests are still pending after the waking delay (the server
+  /// sleeps when idle) and off when the last one ends.
+  void Function() _beginRequest() {
+    _pending++;
+    loading = true;
+    final timer = Timer(wakingDelay, () {
+      waking = true;
+      notifyListeners();
+    });
+    return () {
+      timer.cancel();
+      _pending--;
+      if (_pending == 0) {
+        loading = false;
+        waking = false;
+      }
+    };
+  }
+
+  Future<void> loadTypes() async {
+    if (_typesLoaded) return;
+    final end = _beginRequest();
+    notifyListeners();
+    try {
+      final response = await _api.get('/media/types');
+      final failure = errorMessage(response);
+      if (failure != null) {
+        error = failure;
+      } else {
+        types = [
+          for (final e in response['data'] as List) MediaTypeInfo.fromJson(Map<String, dynamic>.from(e as Map)),
+        ];
+        _typesLoaded = true;
+        error = null;
+      }
+    } catch (e) {
+      error = errorMessage(e);
+    }
+    end();
+    notifyListeners();
+  }
+
+  /// Selects [type] and loads its list unless cached; [force] reloads (Retry).
+  Future<void> selectType(String type, {bool force = false}) async {
+    selectedType = type;
+    if (itemsByType.containsKey(type) && !force) {
+      error = null;
+      notifyListeners();
+      return;
+    }
+    final seq = (_latestRequest[type] ?? 0) + 1;
+    _latestRequest[type] = seq;
+    final end = _beginRequest();
+    error = null;
+    notifyListeners();
+    try {
+      final response = await _api.get('/media/items?type=$type');
+      if (_latestRequest[type] == seq) {
+        final failure = errorMessage(response);
+        if (failure != null) {
+          error = failure;
+        } else {
+          itemsByType[type] = [
+            for (final e in response['data'] as List) MediaItem.fromJson(Map<String, dynamic>.from(e as Map)),
+          ];
+        }
+      }
+    } catch (e) {
+      if (_latestRequest[type] == seq) error = errorMessage(e);
+    }
+    end();
+    notifyListeners();
+  }
+
+  // ── View ────────────────────────────────────────────────────────────
+
+  /// The selected type's top-level items, filtered and sorted.
+  List<MediaItem> visibleItems() {
+    final type = selectedType;
+    final items = type == null ? null : itemsByType[type];
+    if (type == null || items == null) return const [];
+    final filtered = filterItems(items, filtersByType[type] ?? const MediaFilters.empty());
+    final sort = sortByType[type] ?? typeInfo(type)?.sorts.firstOrNull;
+    return sort == null ? filtered : sortItems(filtered, sort);
+  }
+
+  int topLevelCount() {
+    final items = selectedType == null ? null : itemsByType[selectedType];
+    return items?.where((i) => i.parentId == null).length ?? 0;
+  }
+
+  void setFilters(MediaFilters filters) {
+    final type = selectedType;
+    if (type == null) return;
+    filtersByType[type] = filters;
+    notifyListeners();
+  }
+
+  void setSort(String sort) {
+    final type = selectedType;
+    if (type == null) return;
+    sortByType[type] = sort;
+    notifyListeners();
+  }
+
+  // ── Items ───────────────────────────────────────────────────────────
+
+  /// The item as the server has it (replaces the cached copy if any).
+  Future<(MediaItem?, String?)> fetchItem(int id) async {
+    try {
+      final response = await _api.get('/media/items/$id');
+      final failure = errorMessage(response);
+      if (failure != null) return (null, failure);
+      final item = _parse(response['data'], null);
+      _replaceCached(item);
+      notifyListeners();
+      return (item, null);
+    } catch (e) {
+      return (null, errorMessage(e));
+    }
+  }
+
+  /// Applies [patch] to [item] optimistically, PATCHes, and swaps in the
+  /// server's version. On failure only the patched keys are restored.
+  /// Returns the updated item, or `(null, message)`; `(null, null)` when
+  /// skipped because another edit is in flight.
+  Future<(MediaItem?, String?)> quickPatch(MediaItem item, Map<String, dynamic> patch) =>
+      _edit(item, patch, () => _api.patch('/media/items/${item.id}', patch));
+
+  Future<(MediaItem?, String?)> caughtUp(MediaItem item) =>
+      _edit(item, const {}, () => _api.post('/media/items/${item.id}/caught-up', {}));
+
+  /// Like [quickPatch], for the edit form; no request when [patch] is empty
+  /// (returns `(item, null)`).
+  Future<(MediaItem?, String?)> save(MediaItem item, Map<String, dynamic> patch) async {
+    if (patch.isEmpty) return (item, null);
+    return quickPatch(item, patch);
+  }
+
+  Future<(MediaItem?, String?)> _edit(
+    MediaItem item,
+    Map<String, dynamic> patch,
+    Future<Map<String, dynamic>> Function() call,
+  ) async {
+    if (_busy) return (null, null);
+    _busy = true;
+    final before = _cached(item) ?? item;
+    if (patch.isNotEmpty) _replaceCached(_withRaw(before, patch));
+    notifyListeners();
+    (MediaItem?, String?) result;
+    try {
+      final response = await call();
+      final failure = errorMessage(response);
+      if (failure != null) {
+        _rollback(before, patch.keys);
+        result = (null, failure);
+      } else {
+        final updated = _parse(response['data'], before);
+        _replaceCached(updated);
+        result = (updated, null);
+      }
+    } catch (e) {
+      _rollback(before, patch.keys);
+      result = (null, errorMessage(e));
+    }
+    _busy = false;
+    notifyListeners();
+    return result;
+  }
+
+  /// `(item, null)` on success; the new item is appended if its type's list
+  /// is cached.
+  Future<(MediaItem?, String?)> create(String type, Map<String, dynamic> body) async {
+    try {
+      final response = await _api.post('/media/items', {...body, 'mediaType': type});
+      final failure = errorMessage(response);
+      if (failure != null) return (null, failure);
+      final item = _parse(response['data'], null);
+      final list = itemsByType[item.mediaType];
+      if (list != null) itemsByType[item.mediaType] = [...list, item];
+      notifyListeners();
+      return (item, null);
+    } catch (e) {
+      return (null, errorMessage(e));
+    }
+  }
+
+  /// `(true, null)` once deleted; `(false, message)` on failure;
+  /// `(false, null)` when skipped because another edit is in flight.
+  Future<(bool, String?)> delete(MediaItem item) async {
+    if (_busy) return (false, null);
+    _busy = true;
+    notifyListeners();
+    (bool, String?) result;
+    try {
+      final response = await _api.delete('/media/items/${item.id}');
+      final failure = errorMessage(response);
+      if (failure != null) {
+        result = (false, failure);
+      } else {
+        final list = itemsByType[item.mediaType];
+        if (list != null) itemsByType[item.mediaType] = [for (final i in list) if (i.id != item.id) i];
+        result = (true, null);
+      }
+    } catch (e) {
+      result = (false, errorMessage(e));
+    }
+    _busy = false;
+    notifyListeners();
+    return result;
+  }
+
+  // ── Cache helpers ───────────────────────────────────────────────────
+
+  MediaItem? _cached(MediaItem item) {
+    final list = itemsByType[item.mediaType];
+    if (list == null) return null;
+    for (final i in list) {
+      if (i.id == item.id) return i;
+    }
+    return null;
+  }
+
+  void _replaceCached(MediaItem item) {
+    final list = itemsByType[item.mediaType];
+    if (list == null || !list.any((i) => i.id == item.id)) return;
+    itemsByType[item.mediaType] = [for (final i in list) i.id == item.id ? item : i];
+  }
+
+  MediaItem _withRaw(MediaItem item, Map<String, dynamic> patch) =>
+      MediaItem.fromJson({...item.raw, ...patch});
+
+  /// Puts the patched [keys] back to [before]'s values on the cached item,
+  /// leaving any other change to it alone.
+  void _rollback(MediaItem before, Iterable<String> keys) {
+    final current = _cached(before);
+    if (current == null) return;
+    final raw = {...current.raw};
+    for (final k in keys) {
+      if (before.raw.containsKey(k)) {
+        raw[k] = before.raw[k];
+      } else {
+        raw.remove(k);
+      }
+    }
+    _replaceCached(MediaItem.fromJson(raw));
+  }
+
+  /// Parses a response item; a missing `children` keeps [previous]'s.
+  MediaItem _parse(Object? data, MediaItem? previous) {
+    final json = Map<String, dynamic>.from(data as Map);
+    if (json['children'] == null && previous?.raw['children'] != null) {
+      json['children'] = previous!.raw['children'];
+    }
+    return MediaItem.fromJson(json);
+  }
+}
