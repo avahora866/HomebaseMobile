@@ -25,25 +25,10 @@ class MediaProgressControl extends StatelessWidget {
   }
 
   Future<void> _type(BuildContext context) async {
-    final ctrl = TextEditingController(text: '${value ?? 0}');
     final typed = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Progress'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onSubmitted: (s) => Navigator.pop(ctx, int.tryParse(s)),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)), child: const Text('Set')),
-        ],
-      ),
+      builder: (_) => _ProgressDialog(initial: value ?? 0),
     );
-    ctrl.dispose();
     if (typed != null) _set(typed);
   }
 
@@ -83,6 +68,59 @@ class MediaProgressControl extends StatelessWidget {
           icon: const Icon(Icons.add),
           onPressed: enabled ? () => _set(nextProgress(value, 1)) : null,
         ),
+      ],
+    );
+  }
+}
+
+/// The tap-to-type dialog. Owns its controller so it is disposed only once
+/// the dialog (and its exit animation) is gone. Pops with the number, or
+/// null on Cancel / barrier dismiss; empty input keeps it open with a message.
+class _ProgressDialog extends StatefulWidget {
+  final int initial;
+  const _ProgressDialog({required this.initial});
+
+  @override
+  State<_ProgressDialog> createState() => _ProgressDialogState();
+}
+
+class _ProgressDialogState extends State<_ProgressDialog> {
+  late final _ctrl = TextEditingController(text: '${widget.initial}');
+  String? _error;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final n = int.tryParse(_ctrl.text);
+    if (n == null) {
+      setState(() => _error = 'Enter a whole number');
+      return;
+    }
+    Navigator.pop(context, n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Progress'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+        decoration: InputDecoration(errorText: _error),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: _submit, child: const Text('Set')),
       ],
     );
   }

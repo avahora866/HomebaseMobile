@@ -276,8 +276,6 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
           : Text(v, style: AppTypography.body(14));
     } else if (v is bool) {
       value = Text(v ? 'Yes' : 'No', style: AppTypography.body(14));
-    } else if (f.input == 'rating' && v is num) {
-      value = Text('$v', style: AppTypography.body(14));
     } else {
       value = Text('$v', style: AppTypography.body(14));
     }

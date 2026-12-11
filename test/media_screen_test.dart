@@ -33,7 +33,7 @@ MediaTypeInfo _type() => MediaTypeInfo.fromJson({
       'filters': ['status', 'rating'],
       'sorts': ['name', 'rating'],
       'fields': [
-        {'key': 'status', 'label': 'Status', 'input': 'select'},
+        {'key': 'status', 'label': 'Status', 'input': 'status'},
       ],
     });
 

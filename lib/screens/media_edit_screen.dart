@@ -55,7 +55,6 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
     final info = widget.info;
     final by = switch (f.input) {
       'status' || 'publicationStatus' || 'kind' => f.input,
-      'select' => f.key,
       _ => null,
     };
     return switch (by) {
@@ -113,14 +112,19 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
             TextButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(18),
+        body: Column(
           children: [
             if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
+              Container(
+                width: double.infinity,
+                color: AppColors.surface,
+                padding: const EdgeInsets.all(14),
                 child: Text(_error!, style: AppTypography.body(13, weight: FontWeight.w600)),
               ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(18),
+                children: [
             for (final f in widget.info.fields)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
@@ -133,6 +137,9 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
                   ],
                 ),
               ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

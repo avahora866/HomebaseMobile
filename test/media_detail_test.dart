@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homebase_mobile/models/media.dart';
@@ -9,21 +11,33 @@ import 'package:provider/provider.dart';
 
 class _FakeApi implements ApiService {
   final List<Map<String, dynamic>> patches = [];
+  final List<String> gets = [];
   Map<String, dynamic>? patchReply;
+  Completer<void>? gate;
   Map<String, dynamic> children = {};
   Map<String, dynamic> server = _raw();
 
   @override
-  Future<Map<String, dynamic>> get(String endpoint) async => {
+  Future<Map<String, dynamic>> get(String endpoint) async {
+    gets.add(endpoint);
+    if (endpoint.endsWith('/11')) {
+      return {
         'success': true,
-        'data': {...server, ...children},
+        'data': {'id': 11, 'mediaType': 'SHOW', 'parentId': 1, 'name': 'S1', 'status': 'DONE'},
       };
+    }
+    return {'success': true, 'data': {...server, ...children}};
+  }
 
   @override
   Future<Map<String, dynamic>> patch(String endpoint, Map<String, dynamic> body) async {
     patches.add(body);
+    if (gate != null) await gate!.future;
     return patchReply ?? {'success': true, 'data': {...server, ...body}};
   }
+
+  @override
+  Future<Map<String, dynamic>> delete(String endpoint) async => {'success': true, 'data': null};
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -54,7 +68,7 @@ MediaTypeInfo _type({bool progress = true}) => MediaTypeInfo.fromJson({
       ],
     });
 
-Future<(MediaProvider, _FakeApi)> _pump(WidgetTester tester, {bool progress = true, List<Map<String, dynamic>>? children}) async {
+Future<(MediaProvider, _FakeApi)> _pump(WidgetTester tester, {bool progress = true, List<Map<String, dynamic>>? children, String? notice}) async {
   final api = _FakeApi();
   if (children != null) api.children = {'children': children};
   final p = MediaProvider(api: api);
@@ -62,7 +76,7 @@ Future<(MediaProvider, _FakeApi)> _pump(WidgetTester tester, {bool progress = tr
   p.seedForTest(types: [_type(progress: progress)], items: {'SHOW': [item]});
   await tester.pumpWidget(ChangeNotifierProvider.value(
     value: p,
-    child: MaterialApp(home: MediaDetailScreen(item: item)),
+    child: MaterialApp(home: MediaDetailScreen(item: item, notice: notice)),
   ));
   await tester.pumpAndSettle();
   return (p, api);
@@ -162,5 +176,111 @@ void main() {
     ]);
     expect(find.text('Nope'), findsOneWidget);
     expect(find.byType(MediaEditScreen), findsOneWidget);
+  });
+
+  testWidgets('typed progress commits; empty input shows an error and keeps the dialog', (tester) async {
+    final (_, api) = await _pump(tester);
+    await tester.tap(find.byKey(const Key('progress-value')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('Set'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a whole number'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '7');
+    await tester.tap(find.text('Set'));
+    await tester.pumpAndSettle();
+    expect(api.patches, [
+      {'currentProgress': 7}
+    ]);
+    expect(find.text('7 / 10'), findsOneWidget);
+  });
+
+  testWidgets('confirming delete returns to the list', (tester) async {
+    final api = _FakeApi();
+    final p = MediaProvider(api: api);
+    final item = MediaItem.fromJson(_raw());
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MediaDetailScreen(item: item))),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaDetailScreen), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+    expect(p.itemsByType['SHOW'], isEmpty);
+  });
+
+  testWidgets('saving an empty edit closes without a request; a real edit updates the detail', (tester) async {
+    final (_, api) = await _pump(tester);
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaEditScreen), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaEditScreen), findsNothing);
+    expect(api.patches, isEmpty);
+
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('field-notes')), 'fresh notes');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaEditScreen), findsNothing);
+    expect(api.patches, [
+      {'notes': 'fresh notes'}
+    ]);
+    expect(find.text('fresh notes'), findsOneWidget);
+  });
+
+  testWidgets('tapping a child opens it, and returning refetches the parent', (tester) async {
+    final (_, api) = await _pump(tester, children: [
+      {'id': 11, 'name': 'S1', 'status': 'DONE', 'total': 8, 'currentProgress': 8},
+    ]);
+    expect(api.gets.where((g) => g.endsWith('/1')).length, 1);
+    await tester.tap(find.text('S1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaDetailScreen, skipOffstage: false), findsNWidgets(2));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaDetailScreen), findsOneWidget);
+    expect(api.gets.where((g) => g.endsWith('/1')).length, 2);
+  });
+
+  testWidgets('quick controls are disabled while an edit is in flight', (tester) async {
+    final (_, api) = await _pump(tester);
+    api.gate = Completer<void>();
+    await tester.tap(find.byKey(const Key('progress-plus')));
+    await tester.pump();
+    IconButton button(Key k) => tester.widget<IconButton>(find.byKey(k));
+    expect(button(const Key('progress-plus')).onPressed, isNull);
+    expect(button(const Key('progress-minus')).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.delete_outline)).onPressed, isNull);
+    expect(tester.widget<ActionChip>(find.byType(ActionChip)).onPressed, isNull);
+    api.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(button(const Key('progress-plus')).onPressed, isNotNull);
+  });
+
+  testWidgets('the add notice shows only when given', (tester) async {
+    await _pump(tester, notice: 'Filled in by the weekly update.');
+    expect(find.text('Filled in by the weekly update.'), findsOneWidget);
+  });
+
+  testWidgets('no notice by default', (tester) async {
+    await _pump(tester);
+    expect(find.text('Filled in by the weekly update.'), findsNothing);
   });
 }
