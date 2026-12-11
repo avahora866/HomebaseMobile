@@ -82,9 +82,10 @@ class _MediaFilterSheet extends StatelessWidget {
                   children: [
                     Expanded(child: Text('Filters', style: AppTypography.heading(17))),
                     TextButton(
-                      onPressed: activeFilterCount(filters) == 0 && filters.search.isEmpty
+                      // Keeps the search text: it lives in the screen's search box.
+                      onPressed: activeFilterCount(filters) == 0
                           ? null
-                          : () => provider.setFilters(const MediaFilters.empty()),
+                          : () => provider.setFilters(MediaFilters(search: filters.search)),
                       child: const Text('Clear'),
                     ),
                     TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),

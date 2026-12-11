@@ -48,6 +48,7 @@ class _MediaScreenState extends State<MediaScreen> {
     if (!mounted || provider.types.isEmpty) return;
     final type = provider.selectedType ?? provider.types.first.type;
     await provider.selectType(type, force: force);
+    if (!mounted) return;
     _syncSearch(provider);
   }
 
@@ -156,10 +157,11 @@ class _MediaScreenState extends State<MediaScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (provider.loading) const CircularProgressIndicator(color: AppColors.accent),
-              if (provider.waking) ...[
+              if (provider.loading) ...[
+                const CircularProgressIndicator(color: AppColors.accent),
                 const SizedBox(height: 14),
-                Text('Waking up the server…', style: AppTypography.body(13, color: AppColors.ink(0.55))),
+                Text(provider.waking ? 'Waking Homebase up…' : 'Loading…',
+                    style: AppTypography.body(13, color: AppColors.ink(0.55))),
               ],
             ],
           ),
