@@ -138,6 +138,8 @@ void main() {
     final api = _SlowApi();
     final p = MediaProvider(api: api);
     p.seedForTest(types: [_type()]);
+    // A saved search makes the post-load sync write to the search box.
+    p.filtersByType['FANFICTION'] = const MediaFilters(search: 'x');
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: p,
       child: MaterialApp(
@@ -154,7 +156,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400)); // spinner never settles
     expect(api.reply.isCompleted, isFalse);
     Navigator.of(tester.element(find.byType(MediaScreen))).pop();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaScreen), findsNothing);
     api.reply.complete({'success': true, 'data': []});
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
