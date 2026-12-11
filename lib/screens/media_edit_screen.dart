@@ -76,31 +76,37 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
       _saving = true;
       _error = null;
     });
-    final (updated, error) = await context.read<MediaProvider>().save(widget.item, patch);
+    final (updated, error) = await context.read<MediaProvider>().save(
+      widget.item,
+      patch,
+    );
     if (!mounted) return;
     if (updated != null) {
       Navigator.of(context).pop(updated);
     } else {
       setState(() {
         _saving = false;
-        _error = error ?? 'Another change is still saving. Try again in a moment.';
+        _error =
+            error ?? 'Another change is still saving. Try again in a moment.';
       });
     }
   }
 
   InputDecoration get _decoration => InputDecoration(
-        filled: true,
-        fillColor: AppColors.surface,
-        isDense: true,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.field),
-          borderSide: BorderSide.none,
-        ),
-      );
+    filled: true,
+    fillColor: AppColors.surface,
+    isDense: true,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.field),
+      borderSide: BorderSide.none,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final suggestions = context.read<MediaProvider>().itemsByType[widget.item.mediaType] ?? const <MediaItem>[];
+    final suggestions =
+        context.read<MediaProvider>().itemsByType[widget.item.mediaType] ??
+        const <MediaItem>[];
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -109,7 +115,10 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
           backgroundColor: AppColors.bg,
           title: Text('Edit ${widget.info.label}'),
           actions: [
-            TextButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
+            TextButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving…' : 'Save'),
+            ),
           ],
         ),
         body: Column(
@@ -119,24 +128,34 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
                 width: double.infinity,
                 color: AppColors.surface,
                 padding: const EdgeInsets.all(14),
-                child: Text(_error!, style: AppTypography.body(13, weight: FontWeight.w600)),
+                child: Text(
+                  _error!,
+                  style: AppTypography.body(13, weight: FontWeight.w600),
+                ),
               ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(18),
                 children: [
-            for (final f in widget.info.fields)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(f.label, style: AppTypography.body(12, weight: FontWeight.w600, color: AppColors.ink(0.6))),
-                    const SizedBox(height: 6),
-                    _input(f, labelOptions(suggestions, f.key)),
-                  ],
-                ),
-              ),
+                  for (final f in widget.info.fields)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            f.label,
+                            style: AppTypography.body(
+                              12,
+                              weight: FontWeight.w600,
+                              color: AppColors.ink(0.6),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          _input(f, labelOptions(suggestions, f.key)),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -150,7 +169,10 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
     final options = _options(f);
     if (options != null) {
       final current = _edited[f.key] as String?;
-      final all = [...options, if (current != null && !options.contains(current)) current];
+      final all = [
+        ...options,
+        if (current != null && !options.contains(current)) current,
+      ];
       return DropdownButtonFormField<String?>(
         key: Key('field-${f.key}'),
         initialValue: current,
@@ -158,7 +180,8 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
         decoration: _decoration,
         items: [
           const DropdownMenuItem<String?>(value: null, child: Text('None')),
-          for (final o in all) DropdownMenuItem<String?>(value: o, child: Text(o)),
+          for (final o in all)
+            DropdownMenuItem<String?>(value: o, child: Text(o)),
         ],
         onChanged: _saving ? null : (v) => setState(() => _edited[f.key] = v),
       );
@@ -180,7 +203,9 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
           child: Switch(
             key: Key('field-${f.key}'),
             value: _edited[f.key] == true,
-            onChanged: _saving ? null : (v) => setState(() => _edited[f.key] = v),
+            onChanged: _saving
+                ? null
+                : (v) => setState(() => _edited[f.key] = v),
           ),
         );
       case 'rating':
@@ -206,7 +231,9 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
           key: Key('field-${f.key}'),
           controller: _ctrls[f.key],
           enabled: !_saving,
-          keyboardType: f.input == 'url' ? TextInputType.url : TextInputType.text,
+          keyboardType: f.input == 'url'
+              ? TextInputType.url
+              : TextInputType.text,
           minLines: f.input == 'longtext' ? 4 : 1,
           maxLines: f.input == 'longtext' ? 10 : 1,
           decoration: _decoration,
@@ -227,7 +254,8 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
                 : () async {
                     final picked = await showDatePicker(
                       context: context,
-                      initialDate: DateTime.tryParse(value ?? '') ?? DateTime.now(),
+                      initialDate:
+                          DateTime.tryParse(value ?? '') ?? DateTime.now(),
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
@@ -237,14 +265,19 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
                       setState(() => _edited[f.key] = '${picked.year}-$m-$d');
                     }
                   },
-            child: Align(alignment: Alignment.centerLeft, child: Text(value ?? 'None')),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(value ?? 'None'),
+            ),
           ),
         ),
         if (value != null)
           IconButton(
             tooltip: 'Clear ${f.label}',
             icon: const Icon(Icons.close),
-            onPressed: _saving ? null : () => setState(() => _edited[f.key] = null),
+            onPressed: _saving
+                ? null
+                : () => setState(() => _edited[f.key] = null),
           ),
       ],
     );
@@ -291,7 +324,9 @@ class _LabelsInputState extends State<_LabelsInput> {
     final typed = _ctrl.text.trim().toLowerCase();
     final unused = [
       for (final s in widget.suggestions)
-        if (!widget.values.contains(s) && (typed.isEmpty || s.toLowerCase().contains(typed))) s,
+        if (!widget.values.contains(s) &&
+            (typed.isEmpty || s.toLowerCase().contains(typed)))
+          s,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -304,7 +339,9 @@ class _LabelsInputState extends State<_LabelsInput> {
               for (final v in widget.values)
                 InputChip(
                   label: Text(v),
-                  onDeleted: widget.enabled ? () => widget.onChanged([...widget.values]..remove(v)) : null,
+                  onDeleted: widget.enabled
+                      ? () => widget.onChanged([...widget.values]..remove(v))
+                      : null,
                 ),
             ],
           ),
@@ -324,7 +361,10 @@ class _LabelsInputState extends State<_LabelsInput> {
             runSpacing: 6,
             children: [
               for (final s in unused.take(12))
-                ActionChip(label: Text(s), onPressed: widget.enabled ? () => _add(s) : null),
+                ActionChip(
+                  label: Text(s),
+                  onPressed: widget.enabled ? () => _add(s) : null,
+                ),
             ],
           ),
         ],
