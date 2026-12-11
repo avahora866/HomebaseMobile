@@ -133,7 +133,7 @@ class _ProjectFormSheetState extends State<_ProjectFormSheet> {
         clipBehavior: Clip.antiAlias,
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 14, 20, 24 + MediaQuery.paddingOf(context).bottom),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
