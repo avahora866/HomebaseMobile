@@ -20,6 +20,8 @@ class _OfflineApi implements ApiService {
   @override
   Future<Map<String, dynamic>> put(String endpoint, Map<String, dynamic> body) async => _fail();
   @override
+  Future<Map<String, dynamic>> patch(String endpoint, Map<String, dynamic> body) async => _fail();
+  @override
   Future<Map<String, dynamic>> delete(String endpoint) async => _fail();
 }
 

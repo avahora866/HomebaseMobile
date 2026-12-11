@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../providers/media_provider.dart';
+import '../screens/media_detail_route.dart';
 import '../screens/fanfiction_chapters_screen.dart';
 import '../theme/app_theme.dart';
 import 'atoms.dart';
@@ -19,11 +22,11 @@ const _tmdbTypes = {'movie', 'animatedmovie', 'tvshow', 'anime'};
 /// TMDB search link for [name] when [mediaType] is TMDB-backed, else null.
 String? tmdbSearchUrl(String? mediaType, String name) =>
     _tmdbTypes.contains(mediaType?.toLowerCase())
-        ? Uri.https('www.themoviedb.org', '/search', {'query': name}).toString()
-        : null;
+    ? Uri.https('www.themoviedb.org', '/search', {'query': name}).toString()
+    : null;
 
 /// Displayed when /media/randomPicker returns successfully. [result] is a
-/// MediaPickResult: {media: {name, summary, notionUrl, url?, chapterCount?,
+/// MediaPickResult: {media: {id?, name, summary, url?, chapterCount?,
 /// chapters?}, count: n} where count is how many items still match the
 /// filter used to pick this one. `chapterCount`/`chapters` are optional —
 /// only fanfiction results carry them, and only once the backend supplies
@@ -39,12 +42,16 @@ class MediaResultCard extends StatelessWidget {
     final media = result['media'] as Map<String, dynamic>? ?? {};
     final name = media['name']?.toString() ?? '—';
     final summary = media['summary']?.toString() ?? '';
-    final notionUrl = media['notionUrl']?.toString() ?? '';
+    final id = (media['id'] as num?)?.toInt();
     final url = media['url']?.toString();
     final count = (result['count'] as num?)?.toInt();
     final chapterCount = (media['chapterCount'] as num?)?.toInt();
-    final chapters = media['chapters'] is List ? media['chapters'] as List : const [];
-    final hasCoverArt = !_typesWithoutCoverArt.contains(category?.toLowerCase());
+    final chapters = media['chapters'] is List
+        ? media['chapters'] as List
+        : const [];
+    final hasCoverArt = !_typesWithoutCoverArt.contains(
+      category?.toLowerCase(),
+    );
     final tmdbUrl = name != '—' ? tmdbSearchUrl(category, name) : null;
 
     return Container(
@@ -69,8 +76,10 @@ class MediaResultCard extends StatelessWidget {
                 child: CustomPaint(
                   painter: _StripePainter(),
                   child: Center(
-                    child: Text('cover art',
-                        style: AppTypography.mono(11, color: AppColors.ink(0.5))),
+                    child: Text(
+                      'cover art',
+                      style: AppTypography.mono(11, color: AppColors.ink(0.5)),
+                    ),
                   ),
                 ),
               ),
@@ -85,25 +94,36 @@ class MediaResultCard extends StatelessWidget {
                   OutlineTag(category!.toUpperCase()),
                   const SizedBox(height: 10),
                 ],
-                Text(name, style: AppTypography.heading(18, weight: FontWeight.w600)),
+                Text(
+                  name,
+                  style: AppTypography.heading(18, weight: FontWeight.w600),
+                ),
                 if (summary.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(summary, style: AppTypography.body(13, color: AppColors.ink(0.75))),
+                  Text(
+                    summary,
+                    style: AppTypography.body(13, color: AppColors.ink(0.75)),
+                  ),
                 ],
                 if (count != null) ...[
                   const SizedBox(height: 10),
-                  Text(count == 1 ? '1 matching entry left' : '$count matching entries left',
-                      style: AppTypography.body(13, color: AppColors.ink(0.65))),
+                  Text(
+                    count == 1
+                        ? '1 matching entry left'
+                        : '$count matching entries left',
+                    style: AppTypography.body(13, color: AppColors.ink(0.65)),
+                  ),
                 ],
                 if (chapterCount != null) ...[
                   const SizedBox(height: 6),
-                  Text(chapterCount == 1 ? '1 chapter' : '$chapterCount chapters',
-                      style: AppTypography.body(13, color: AppColors.ink(0.65))),
+                  Text(
+                    chapterCount == 1 ? '1 chapter' : '$chapterCount chapters',
+                    style: AppTypography.body(13, color: AppColors.ink(0.65)),
+                  ),
                 ],
                 const SizedBox(height: 10),
                 const ThickDivider(),
                 const SizedBox(height: 10),
-                if (notionUrl.isNotEmpty) MediaLinkRow(label: 'Notion', url: notionUrl),
                 if (url != null && url.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   MediaLinkRow(label: 'Link', url: url),
@@ -111,6 +131,10 @@ class MediaResultCard extends StatelessWidget {
                 if (tmdbUrl != null) ...[
                   const SizedBox(height: 8),
                   MediaLinkRow(label: 'TMDB', url: tmdbUrl),
+                ],
+                if (id != null) ...[
+                  const SizedBox(height: 12),
+                  _OpenButton(id: id),
                 ],
                 if (chapters.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -125,6 +149,85 @@ class MediaResultCard extends StatelessWidget {
   }
 }
 
+/// Opens the picked item in the Media screen's detail view.
+class _OpenButton extends StatefulWidget {
+  final int id;
+  const _OpenButton({required this.id});
+
+  @override
+  State<_OpenButton> createState() => _OpenButtonState();
+}
+
+class _OpenButtonState extends State<_OpenButton> {
+  bool _opening = false;
+
+  Future<void> _open() async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    final provider = context.read<MediaProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await provider.loadTypes();
+      final (item, error) = await provider.fetchItem(widget.id);
+      if (!mounted) return;
+      if (item == null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(error ?? "Couldn't open this item")),
+        );
+        return;
+      }
+      openMediaDetail(context, item);
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _opening ? null : _open,
+      child: Container(
+        width: double.infinity,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.accent),
+          borderRadius: BorderRadius.circular(AppRadius.field),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_opening) ...[
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Text(
+              _opening ? 'Opening…' : 'Open',
+              style: AppTypography.heading(
+                13,
+                weight: FontWeight.w600,
+                color: AppColors.accent,
+              ),
+            ),
+            if (!_opening) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 12,
+                color: AppColors.accent,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ViewChaptersButton extends StatelessWidget {
   final String storyName;
   final List chapters;
@@ -134,7 +237,9 @@ class _ViewChaptersButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () => Navigator.of(context).push(
-        slideRoute(FanfictionChaptersScreen(storyName: storyName, chapters: chapters)),
+        slideRoute(
+          FanfictionChaptersScreen(storyName: storyName, chapters: chapters),
+        ),
       ),
       child: Container(
         width: double.infinity,
@@ -147,10 +252,20 @@ class _ViewChaptersButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('View Chapters (${chapters.length})',
-                style: AppTypography.heading(13, weight: FontWeight.w600, color: AppColors.accent)),
+            Text(
+              'View Chapters (${chapters.length})',
+              style: AppTypography.heading(
+                13,
+                weight: FontWeight.w600,
+                color: AppColors.accent,
+              ),
+            ),
             const SizedBox(width: 6),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppColors.accent),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 12,
+              color: AppColors.accent,
+            ),
           ],
         ),
       ),
@@ -186,13 +301,18 @@ class MediaLinkRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 56,
-            child: Text(label, style: AppTypography.body(12, color: AppColors.ink(0.6))),
+            child: Text(
+              label,
+              style: AppTypography.body(12, color: AppColors.ink(0.6)),
+            ),
           ),
           Expanded(
             child: Text(
               url,
-              style: AppTypography.mono(12, color: AppColors.accent)
-                  .copyWith(decoration: TextDecoration.underline),
+              style: AppTypography.mono(
+                12,
+                color: AppColors.accent,
+              ).copyWith(decoration: TextDecoration.underline),
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
             ),
@@ -214,7 +334,11 @@ class _StripePainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     const gap = 20.0;
     for (double x = -size.height; x < size.width; x += gap) {
-      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        paint,
+      );
     }
   }
 

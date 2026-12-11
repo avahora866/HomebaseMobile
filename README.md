@@ -1,9 +1,11 @@
 # Homebase Mobile
 
 A Flutter (Android) client for [Homebase](https://github.com/avahora866/Homebase) — a personal,
-single-user app for triggering server endpoint jobs (random media picks, media search, interesting
+single-user app for triggering server endpoint jobs (random media picks, interesting
 facts, Zettelkasten trunk notes) and for the budget, net worth, project tracker and learning path
-sections.
+sections, plus a **Media screen** for your media library: browse the 8 media types with search,
+filters and sort; add items by link, ISBN or name; edit them, rate, bump progress, mark "Caught up"
+or delete; and manage seasons/issues. Random Media picks open straight into the Media screen.
 This replaces the old `job_runner_mobile` app. The app only ever talks to the production Homebase
 server — there's no dev/local environment to switch between.
 
