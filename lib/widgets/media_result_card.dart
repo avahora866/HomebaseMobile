@@ -150,29 +150,42 @@ class MediaResultCard extends StatelessWidget {
 }
 
 /// Opens the picked item in the Media screen's detail view.
-class _OpenButton extends StatelessWidget {
+class _OpenButton extends StatefulWidget {
   final int id;
   const _OpenButton({required this.id});
 
-  Future<void> _open(BuildContext context) async {
+  @override
+  State<_OpenButton> createState() => _OpenButtonState();
+}
+
+class _OpenButtonState extends State<_OpenButton> {
+  bool _opening = false;
+
+  Future<void> _open() async {
+    if (_opening) return;
+    setState(() => _opening = true);
     final provider = context.read<MediaProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    await provider.loadTypes();
-    final (item, error) = await provider.fetchItem(id);
-    if (!context.mounted) return;
-    if (item == null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(error ?? "Couldn't open this item")),
-      );
-      return;
+    try {
+      await provider.loadTypes();
+      final (item, error) = await provider.fetchItem(widget.id);
+      if (!mounted) return;
+      if (item == null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(error ?? "Couldn't open this item")),
+        );
+        return;
+      }
+      openMediaDetail(context, item);
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
-    openMediaDetail(context, item);
   }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () => _open(context),
+      onTap: _opening ? null : _open,
       child: Container(
         width: double.infinity,
         height: 44,
@@ -184,20 +197,30 @@ class _OpenButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_opening) ...[
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+            ],
             Text(
-              'Open',
+              _opening ? 'Opening…' : 'Open',
               style: AppTypography.heading(
                 13,
                 weight: FontWeight.w600,
                 color: AppColors.accent,
               ),
             ),
-            const SizedBox(width: 6),
-            const Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 12,
-              color: AppColors.accent,
-            ),
+            if (!_opening) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 12,
+                color: AppColors.accent,
+              ),
+            ],
           ],
         ),
       ),

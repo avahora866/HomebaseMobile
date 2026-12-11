@@ -21,6 +21,8 @@ class MediaEditScreen extends StatefulWidget {
 class _MediaEditScreenState extends State<MediaEditScreen> {
   final Map<String, dynamic> _edited = {};
   final Map<String, TextEditingController> _ctrls = {};
+  // Pending (typed, unconfirmed) text of each labels field.
+  final Map<String, TextEditingController> _labelCtrls = {};
   bool _saving = false;
   String? _error;
 
@@ -32,6 +34,7 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
       switch (f.input) {
         case 'labels':
           _edited[f.key] = List<String>.of(widget.item.labels(f.key));
+          _labelCtrls[f.key] = TextEditingController();
         case 'boolean' || 'rating' || 'date':
           _edited[f.key] = v;
         case 'text' || 'url' || 'longtext' || 'number':
@@ -45,7 +48,7 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
 
   @override
   void dispose() {
-    for (final c in _ctrls.values) {
+    for (final c in [..._ctrls.values, ..._labelCtrls.values]) {
       c.dispose();
     }
     super.dispose();
@@ -67,6 +70,16 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
 
   Future<void> _save() async {
     if (_saving) return;
+    // Like the web form: text typed into a labels field counts as added.
+    for (final e in _labelCtrls.entries) {
+      final v = e.value.text.trim();
+      if (v.isEmpty) continue;
+      final list = _edited[e.key] as List<String>;
+      if (!list.any((x) => x.toLowerCase() == v.toLowerCase())) {
+        _edited[e.key] = [...list, v];
+      }
+      e.value.clear();
+    }
     final patch = buildPatch(widget.item, _edited, widget.info.fields);
     if (patch.isEmpty) {
       Navigator.of(context).pop();
@@ -220,6 +233,7 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
       case 'labels':
         return _LabelsInput(
           key: Key('field-${f.key}'),
+          controller: _labelCtrls[f.key]!,
           values: _edited[f.key] as List<String>,
           suggestions: suggestions,
           enabled: !_saving,
@@ -285,6 +299,7 @@ class _MediaEditScreenState extends State<MediaEditScreen> {
 }
 
 class _LabelsInput extends StatefulWidget {
+  final TextEditingController controller;
   final List<String> values;
   final List<String> suggestions;
   final bool enabled;
@@ -292,6 +307,7 @@ class _LabelsInput extends StatefulWidget {
   final ValueChanged<List<String>> onChanged;
   const _LabelsInput({
     super.key,
+    required this.controller,
     required this.values,
     required this.suggestions,
     required this.enabled,
@@ -304,18 +320,12 @@ class _LabelsInput extends StatefulWidget {
 }
 
 class _LabelsInputState extends State<_LabelsInput> {
-  final _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  TextEditingController get _ctrl => widget.controller;
 
   void _add(String raw) {
     final v = raw.trim();
     _ctrl.clear();
-    if (v.isEmpty || widget.values.contains(v)) return;
+    if (v.isEmpty || widget.values.any((x) => x.toLowerCase() == v.toLowerCase())) return;
     widget.onChanged([...widget.values, v]);
   }
 
@@ -324,7 +334,7 @@ class _LabelsInputState extends State<_LabelsInput> {
     final typed = _ctrl.text.trim().toLowerCase();
     final unused = [
       for (final s in widget.suggestions)
-        if (!widget.values.contains(s) &&
+        if (!widget.values.any((x) => x.toLowerCase() == s.toLowerCase()) &&
             (typed.isEmpty || s.toLowerCase().contains(typed)))
           s,
     ];

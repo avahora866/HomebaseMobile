@@ -16,10 +16,16 @@ class _FakeApi implements ApiService {
   Completer<void>? gate;
   Map<String, dynamic> children = {};
   Map<String, dynamic> server = _raw();
+  Completer<void>? getGate;
 
   @override
   Future<Map<String, dynamic>> get(String endpoint) async {
     gets.add(endpoint);
+    if (getGate != null && endpoint.endsWith('/1')) {
+      final snapshot = {...server, ...children};
+      await getGate!.future;
+      return {'success': true, 'data': snapshot};
+    }
     if (endpoint.endsWith('/11')) {
       return {
         'success': true,
@@ -65,6 +71,7 @@ MediaTypeInfo _type({bool progress = true}) => MediaTypeInfo.fromJson({
         {'key': 'rating', 'label': 'Rating', 'input': 'rating'},
         if (progress) {'key': 'currentProgress', 'label': 'Progress', 'input': 'number'},
         {'key': 'notes', 'label': 'Notes', 'input': 'longtext'},
+        {'key': 'tags', 'label': 'Tags', 'input': 'labels'},
       ],
     });
 
@@ -282,5 +289,92 @@ void main() {
   testWidgets('no notice by default', (tester) async {
     await _pump(tester);
     expect(find.text('Filled in by the weekly update.'), findsNothing);
+  });
+
+  testWidgets('a pending label is added by Save, case-insensitively deduped', (tester) async {
+    final api = _FakeApi()..server = {..._raw(), 'tags': ['Horror']};
+    final p = MediaProvider(api: api);
+    final item = MediaItem.fromJson(api.server);
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(home: MediaEditScreen(item: item, info: _type())),
+    ));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('field-tags')), matching: find.byType(TextField)), 'scary');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(api.patches, [
+      {'tags': ['Horror', 'scary']}
+    ]);
+  });
+
+  testWidgets('typing an existing label in another case adds nothing', (tester) async {
+    final api = _FakeApi()..server = {..._raw(), 'tags': ['Horror']};
+    final p = MediaProvider(api: api);
+    final item = MediaItem.fromJson(api.server);
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(home: MediaEditScreen(item: item, info: _type())),
+    ));
+    await tester.enterText(find.descendant(of: find.byKey(const Key('field-tags')), matching: find.byType(TextField)), 'horror');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(api.patches, isEmpty);
+  });
+
+  testWidgets('an initial GET that returns after a quick edit is dropped', (tester) async {
+    final api = _FakeApi()..getGate = Completer<void>();
+    final item = MediaItem.fromJson(_raw());
+    final p = MediaProvider(api: api);
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(home: MediaDetailScreen(item: item)),
+    ));
+    await tester.pump();
+    expect(api.gets, isNotEmpty);
+    await tester.tap(find.byKey(const Key('progress-plus')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('4 / 10'), findsOneWidget);
+    api.getGate!.complete();
+    await tester.pumpAndSettle();
+    expect(api.patches, [
+      {'currentProgress': 4}
+    ]);
+    expect(find.text('4 / 10'), findsOneWidget);
+    expect(p.itemsByType['SHOW']!.first.currentProgress, 4);
+  });
+
+  testWidgets('a child opened from a stub cannot be edited until loaded', (tester) async {
+    final (_, api) = await _pump(tester, children: [
+      {'id': 11, 'name': 'S1', 'status': 'DONE', 'total': 8, 'currentProgress': 8},
+    ]);
+    await tester.tap(find.text('S1'));
+    await tester.pump();
+    await tester.pump();
+    IconButton edit() => tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined).last);
+    expect(edit().onPressed, isNotNull); // fetched: the stub got loaded
+    expect(api.gets.any((g) => g.endsWith('/11')), isTrue);
+  });
+
+  testWidgets('Edit and Delete stay disabled for an unloaded stub', (tester) async {
+    final api = _FakeApi()..getGate = Completer<void>();
+    final item = MediaItem.fromJson(_raw());
+    final p = MediaProvider(api: api);
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(home: MediaDetailScreen(item: item, complete: false)),
+    ));
+    await tester.pump();
+    IconButton btn(IconData i) => tester.widget<IconButton>(find.widgetWithIcon(IconButton, i));
+    expect(btn(Icons.edit_outlined).onPressed, isNull);
+    expect(btn(Icons.delete_outline).onPressed, isNull);
+    api.getGate!.complete();
+    await tester.pumpAndSettle();
+    expect(btn(Icons.edit_outlined).onPressed, isNotNull);
+    expect(btn(Icons.delete_outline).onPressed, isNotNull);
   });
 }

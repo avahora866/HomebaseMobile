@@ -183,15 +183,26 @@ class MediaProvider extends ChangeNotifier {
 
   // ── Items ───────────────────────────────────────────────────────────
 
-  /// The item as the server has it (replaces the cached copy if any).
+  int _editGen = 0;
+
+  /// Bumped when an edit starts and again when it ends; a GET that spans a
+  /// change in this value may be stale.
+  int get editGeneration => _editGen;
+
+  /// The item as the server has it (replaces the cached copy if any, unless
+  /// an edit started or finished while the request was out - then the
+  /// response may predate it and the cache is left alone).
   Future<(MediaItem?, String?)> fetchItem(int id) async {
+    final gen = _editGen;
     try {
       final response = await _api.get('/media/items/$id');
       final failure = errorMessage(response);
       if (failure != null) return (null, failure);
       final item = _parse(response['data'], null);
-      _replaceCached(item);
-      _notify();
+      if (gen == _editGen) {
+        _replaceCached(item);
+        _notify();
+      }
       return (item, null);
     } catch (e) {
       return (null, errorMessage(e));
@@ -222,6 +233,7 @@ class MediaProvider extends ChangeNotifier {
   ) async {
     if (_busy) return (null, null);
     _busy = true;
+    _editGen++;
     final before = _cached(item) ?? item;
     try {
       if (patch.isNotEmpty) _replaceCached(_withRaw(before, patch));
@@ -240,6 +252,7 @@ class MediaProvider extends ChangeNotifier {
       return (null, errorMessage(e));
     } finally {
       _busy = false;
+      _editGen++;
       _notify();
     }
   }

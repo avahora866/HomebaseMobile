@@ -18,7 +18,11 @@ const _topKeys = {'status', 'rating', 'currentProgress'};
 class MediaDetailScreen extends StatefulWidget {
   final MediaItem item;
   final String? notice;
-  const MediaDetailScreen({super.key, required this.item, this.notice});
+
+  /// False when [item] is only a stub built from a parent's child row; Edit
+  /// and Delete stay disabled until a fetch has loaded the full item.
+  final bool complete;
+  const MediaDetailScreen({super.key, required this.item, this.notice, this.complete = true});
 
   @override
   State<MediaDetailScreen> createState() => _MediaDetailScreenState();
@@ -26,6 +30,7 @@ class MediaDetailScreen extends StatefulWidget {
 
 class _MediaDetailScreenState extends State<MediaDetailScreen> {
   late MediaItem _item = widget.item;
+  late bool _complete = widget.complete;
 
   @override
   void initState() {
@@ -52,10 +57,17 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
   }
 
   Future<void> _refresh() async {
-    final (item, error) = await context.read<MediaProvider>().fetchItem(_item.id);
+    final provider = context.read<MediaProvider>();
+    final gen = provider.editGeneration;
+    final (item, error) = await provider.fetchItem(_item.id);
     if (!mounted) return;
+    // An edit started or finished meanwhile: this GET may predate it.
+    if (provider.editGeneration != gen) return;
     if (item != null) {
-      setState(() => _item = _merge(item));
+      setState(() {
+        _item = _merge(item);
+        _complete = true;
+      });
     } else if (error != null) {
       _snack(error);
     }
@@ -147,7 +159,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
           'total': child.total,
           'currentProgress': child.currentProgress,
         });
-    await Navigator.of(context).push(slideRoute(MediaDetailScreen(item: item)));
+    await Navigator.of(context).push(slideRoute(MediaDetailScreen(item: item, complete: cached != null)));
     // The child may have been edited or deleted; the parent's copy is stale.
     if (mounted) _refresh();
   }
@@ -174,12 +186,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
             IconButton(
               tooltip: 'Edit',
               icon: const Icon(Icons.edit_outlined),
-              onPressed: busy ? null : () => _edit(info),
+              onPressed: busy || !_complete ? null : () => _edit(info),
             ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(Icons.delete_outline),
-              onPressed: busy ? null : () => _delete(info),
+              onPressed: busy || !_complete ? null : () => _delete(info),
             ),
           ],
         ],
