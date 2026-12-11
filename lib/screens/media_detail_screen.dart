@@ -31,6 +31,8 @@ class MediaDetailScreen extends StatefulWidget {
 class _MediaDetailScreenState extends State<MediaDetailScreen> {
   late MediaItem _item = widget.item;
   late bool _complete = widget.complete;
+  // A load of an incomplete item was dropped while an edit was in flight.
+  bool _reloadAfterEdit = false;
 
   @override
   void initState() {
@@ -40,10 +42,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
     });
   }
 
-  void _snack(String message) {
+  void _snack(String message, {SnackBarAction? action}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: Text(message), action: action));
   }
 
   /// [next] with the children we already hold when it has none (the
@@ -62,14 +64,26 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
     final (item, error) = await provider.fetchItem(_item.id);
     if (!mounted) return;
     // An edit started or finished meanwhile: this GET may predate it.
-    if (provider.editGeneration != gen) return;
+    if (provider.editGeneration != gen) {
+      if (!_complete) {
+        if (provider.busy) {
+          _reloadAfterEdit = true; // _quick reloads once its edit ends
+        } else {
+          _refresh();
+        }
+      }
+      return;
+    }
     if (item != null) {
       setState(() {
         _item = _merge(item);
         _complete = true;
       });
     } else if (error != null) {
-      _snack(error);
+      _snack(
+        error,
+        action: _complete ? null : SnackBarAction(label: 'Retry', onPressed: _refresh),
+      );
     }
   }
 
@@ -95,6 +109,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
       }
     });
     if (error != null) _snack(error);
+    if (_reloadAfterEdit && !_complete) {
+      _reloadAfterEdit = false;
+      _refresh();
+    }
   }
 
   Future<void> _caughtUp() async {

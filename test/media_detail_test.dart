@@ -377,4 +377,26 @@ void main() {
     expect(btn(Icons.edit_outlined).onPressed, isNotNull);
     expect(btn(Icons.delete_outline).onPressed, isNotNull);
   });
+
+  testWidgets('a stub whose load was overlapped by a quick edit reloads afterwards', (tester) async {
+    final api = _FakeApi()..getGate = Completer<void>()..gate = Completer<void>();
+    final item = MediaItem.fromJson(_raw());
+    final p = MediaProvider(api: api);
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(home: MediaDetailScreen(item: item, complete: false)),
+    ));
+    await tester.pump();
+    IconButton edit() => tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.edit_outlined));
+    await tester.tap(find.byKey(const Key('progress-plus')));
+    await tester.pump();
+    api.getGate!.complete(); // GET returns mid-edit: dropped
+    await tester.pump();
+    expect(edit().onPressed, isNull);
+    api.gate!.complete(); // patch finishes -> reload
+    await tester.pumpAndSettle();
+    expect(edit().onPressed, isNotNull);
+    expect(api.gets.where((g) => g.endsWith('/1')).length, 2);
+  });
 }
