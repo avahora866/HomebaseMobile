@@ -9,6 +9,7 @@ import '../widgets/slide_route.dart';
 import 'budget_screen.dart';
 import 'job_detail_screen.dart';
 import 'learning_path_screen.dart';
+import 'media_screen.dart';
 import 'net_worth_screen.dart';
 import 'project_tracker_screen.dart';
 import 'settings_screen.dart';
@@ -37,6 +38,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openProjectTracker() {
     setState(() => _drawerOpen = false);
     Navigator.of(context).push(slideRoute(const ProjectTrackerScreen()));
+  }
+
+  void _openMedia() {
+    setState(() => _drawerOpen = false);
+    Navigator.of(context).push(slideRoute(const MediaScreen()));
   }
 
   void _openLearningPath() {
@@ -149,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onBudget: _openBudget,
               onNetWorth: _openNetWorth,
               onProjectTracker: _openProjectTracker,
+              onMedia: _openMedia,
               onLearningPath: _openLearningPath,
               onSettings: _openSettings,
             ),
