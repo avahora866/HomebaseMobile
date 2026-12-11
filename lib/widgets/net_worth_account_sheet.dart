@@ -142,7 +142,7 @@ class _NetWorthAccountSheetState extends State<_NetWorthAccountSheet> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
           border: Border(top: BorderSide(color: AppColors.divider, width: 2)),
         ),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+        padding: EdgeInsets.fromLTRB(18, 16, 18, 24 + MediaQuery.paddingOf(context).bottom),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
