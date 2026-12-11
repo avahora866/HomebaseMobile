@@ -57,6 +57,16 @@ class ApiService {
     return _handleResponse(response);
   }
 
+  Future<Map<String, dynamic>> patch(
+      String endpoint, Map<String, dynamic> body) async {
+    final response = await _client.patch(
+      _buildUri(endpoint),
+      headers: _headers,
+      body: jsonEncode(body),
+    );
+    return _handleResponse(response);
+  }
+
   Future<Map<String, dynamic>> delete(String endpoint) async {
     final response =
         await _client.delete(_buildUri(endpoint), headers: _headers);
