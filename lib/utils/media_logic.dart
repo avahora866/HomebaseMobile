@@ -164,3 +164,18 @@ String? errorMessage(Object error) {
   if (e is Map) return (e['message'] ?? e['detail'] ?? e).toString();
   return (e ?? 'Unknown error (${error['status']})').toString();
 }
+
+/// One-line summary of a multi-select filter: "Any", the single value, or "N selected".
+String filterSummary(Iterable<String> selected) {
+  final list = selected.toList();
+  if (list.isEmpty) return 'Any';
+  if (list.length == 1) return list.first;
+  return '${list.length} selected';
+}
+
+/// Options containing the query anywhere, ignoring case; all of them when the query is blank.
+List<String> matchOptions(List<String> options, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return options;
+  return options.where((o) => o.toLowerCase().contains(q)).toList();
+}

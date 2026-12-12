@@ -230,4 +230,25 @@ void main() {
       expect(errorMessage(Exception('Connection refused')), "Couldn't reach Homebase");
     });
   });
+
+  group('filterSummary', () {
+    test('says Any, the value, or how many', () {
+      expect(filterSummary(const []), 'Any');
+      expect(filterSummary(const ['Naruto']), 'Naruto');
+      expect(filterSummary(const ['A', 'B']), '2 selected');
+    });
+  });
+
+  group('matchOptions', () {
+    const opts = ['Naruto', 'Bleach', 'One Piece'];
+    test('returns everything for a blank query', () {
+      expect(matchOptions(opts, ''), opts);
+      expect(matchOptions(opts, '  '), opts);
+    });
+    test('matches any part of a name, ignoring case, in order', () {
+      expect(matchOptions(opts, 'nar'), ['Naruto']);
+      expect(matchOptions(opts, 'E'), ['Bleach', 'One Piece']);
+      expect(matchOptions(opts, 'zzz'), isEmpty);
+    });
+  });
 }
