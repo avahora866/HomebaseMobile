@@ -30,23 +30,31 @@ MediaTypeInfo _type() => MediaTypeInfo.fromJson({
       'addBy': 'link',
       'todoStatus': 'TODO',
       'statuses': ['TODO', 'DONE'],
-      'filters': ['status', 'rating'],
+      'filters': ['status', 'fandoms', 'rating'],
       'sorts': ['name', 'rating'],
       'fields': [
         {'key': 'status', 'label': 'Status', 'input': 'status'},
+        {'key': 'fandoms', 'label': 'Fandom', 'input': 'labels'},
       ],
     });
 
-MediaItem _item(int id, String name, String status, {int? parentId}) => MediaItem.fromJson(
-    {'id': id, 'mediaType': 'FANFICTION', 'name': name, 'status': status, 'parentId': parentId});
+MediaItem _item(int id, String name, String status, {int? parentId, List<String>? fandoms}) =>
+    MediaItem.fromJson({
+      'id': id,
+      'mediaType': 'FANFICTION',
+      'name': name,
+      'status': status,
+      'parentId': parentId,
+      'fandoms': fandoms,
+    });
 
 Future<MediaProvider> _pump(WidgetTester tester, {MediaProvider? provider}) async {
   final p = provider ?? MediaProvider();
   if (provider == null) {
     p.seedForTest(types: [_type()], items: {
       'FANFICTION': [
-        _item(1, 'Alpha', 'TODO'),
-        _item(2, 'Beta', 'DONE'),
+        _item(1, 'Alpha', 'TODO', fandoms: ['Naruto']),
+        _item(2, 'Beta', 'DONE', fandoms: ['Bleach']),
         _item(3, 'Alpha chapter', 'TODO', parentId: 1),
       ],
     });
@@ -59,7 +67,62 @@ Future<MediaProvider> _pump(WidgetTester tester, {MediaProvider? provider}) asyn
   return p;
 }
 
+/// Opens [row] in the filter sheet, ticks [value], and goes back to the sheet.
+Future<void> _pick(WidgetTester tester, String row, String value) async {
+  await tester.tap(find.widgetWithText(ListTile, row));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(CheckboxListTile, value));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Back'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('the fandom row summarises, searches and filters', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.widgetWithText(ListTile, 'Fandom'), matching: find.text('Any')), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Fandom'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Search fandom…'), 'nar');
+    await tester.pump();
+    expect(find.widgetWithText(CheckboxListTile, 'Naruto'), findsOneWidget);
+    expect(find.widgetWithText(CheckboxListTile, 'Bleach'), findsNothing);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Naruto'));
+    await tester.pumpAndSettle();
+    // Hidden by a new search, Naruto stays ticked.
+    await tester.enterText(find.widgetWithText(TextField, 'Search fandom…'), 'ble');
+    await tester.pump();
+    await tester.enterText(find.widgetWithText(TextField, 'Search fandom…'), '');
+    await tester.pump();
+    expect(
+      tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'Naruto')).value,
+      isTrue,
+    );
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.widgetWithText(ListTile, 'Fandom'), matching: find.text('Naruto')), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('Beta'), findsNothing);
+  });
+
+  testWidgets('a label filter with no values says None yet and does not open', (tester) async {
+    final p = MediaProvider();
+    p.seedForTest(types: [_type()], items: {
+      'FANFICTION': [_item(1, 'Alpha', 'TODO')],
+    });
+    await _pump(tester, provider: p);
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.widgetWithText(ListTile, 'Fandom'), matching: find.text('None yet')), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Fandom'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back'), findsNothing);
+  });
+
   testWidgets('shows only top-level items', (tester) async {
     await _pump(tester);
     expect(find.text('Alpha'), findsOneWidget);
@@ -81,8 +144,7 @@ void main() {
     await _pump(tester);
     await tester.tap(find.text('Filters'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'DONE'));
-    await tester.pumpAndSettle();
+    await _pick(tester, 'Status', 'DONE');
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('1 of 2'), findsOneWidget);
@@ -102,8 +164,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Filters'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'DONE'));
-    await tester.pumpAndSettle();
+    await _pick(tester, 'Status', 'DONE');
     await tester.tap(find.text('Clear'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Done'));
