@@ -165,17 +165,24 @@ class _SheetFrame extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(18, 12, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              Flexible(child: ListView(shrinkWrap: true, children: children)),
-            ],
+      // The keyboard's space sits outside the height cap, so the list keeps
+      // 80% of whatever room is left above the keyboard.
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: (MediaQuery.of(context).size.height - MediaQuery.of(context).viewInsets.bottom) * 0.8,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                Flexible(child: ListView(shrinkWrap: true, children: children)),
+              ],
+            ),
           ),
         ),
       ),
@@ -270,7 +277,7 @@ class _ChecklistSheetState extends State<_ChecklistSheet> {
             if (shown.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text('No matches', style: AppTypography.body(14, color: AppColors.ink(0.5))),
+                child: Text(all.isEmpty ? 'None yet' : 'No matches', style: AppTypography.body(14, color: AppColors.ink(0.5))),
               ),
           ],
         );
