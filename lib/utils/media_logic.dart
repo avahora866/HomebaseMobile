@@ -212,3 +212,19 @@ String runSummary(UpdateRun run, Map<String, String> labels, [DateTime? now]) {
       return '$who · $word ${at(run.finishedAt)}';
   }
 }
+
+/// Chapters/episodes not yet read: total − progress, when both are known and the total is ahead.
+int? newCount(MediaItem item) {
+  final total = item.total;
+  final progress = item.currentProgress;
+  if (total == null || progress == null) return null;
+  final n = total - progress;
+  return n > 0 ? n : null;
+}
+
+/// Items grouped by media type in the order the types are listed; empty groups left out.
+List<({String type, String label, List<MediaItem> items})> groupByType(List<MediaItem> items, List<MediaTypeInfo> types) => [
+      for (final t in types)
+        if (items.any((i) => i.mediaType == t.type))
+          (type: t.type, label: t.label, items: [for (final i in items) if (i.mediaType == t.type) i]),
+    ];

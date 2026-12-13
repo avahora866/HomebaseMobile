@@ -352,19 +352,78 @@ void main() {
       api.calls.clear();
 
       final r = p.reloadAfterRun('FANFICTION');
-      expect(api.calls.map((c) => c.endpoint), ['/media/items?type=FANFICTION']);
-      _FakeApi.ok(api.calls.single, [json(9)]);
+      final lists = api.calls.where((c) => c.endpoint.startsWith('/media/items?type=')).toList();
+      expect(lists.map((c) => c.endpoint), ['/media/items?type=FANFICTION']);
+      expect(api.calls.map((c) => c.endpoint), contains('/media/items/updated'));
+      _FakeApi.ok(lists.single, [json(9)]);
       await r;
       expect(p.itemsByType['FANFICTION']!.single.id, 9);
       expect(p.selectedType, 'MANGA');
 
       api.calls.clear();
       final all = p.reloadAfterRun('ALL');
-      expect(api.calls.map((c) => c.endpoint).toSet(), {'/media/items?type=FANFICTION', '/media/items?type=MANGA'});
+      expect(api.calls.map((c) => c.endpoint).toSet(),
+          {'/media/items?type=FANFICTION', '/media/items?type=MANGA', '/media/items/updated'});
       for (final c in [...api.calls]) {
         _FakeApi.ok(c, []);
       }
       await all;
+    });
+  });
+
+  group('updated list', () {
+    Map<String, dynamic> upd(int id, {String type = 'FANFICTION', String status = 'Updated'}) =>
+        json(id, type: type, extra: {'status': status});
+
+    test('loadUpdated fills the list; a failure keeps it and says why', () async {
+      final f = p.loadUpdated();
+      expect(p.updatedLoading, isTrue);
+      _FakeApi.ok(api.callTo('GET', '/media/items/updated'), [upd(1), upd(2, type: 'MANGA')]);
+      await f;
+      expect(p.updated!.map((i) => i.id), [1, 2]);
+      expect(p.updatedLoading, isFalse);
+
+      final g = p.loadUpdated();
+      api.callTo('GET', '/media/items/updated').reply.completeError(Exception('down'));
+      await g;
+      expect(p.updated!.map((i) => i.id), [1, 2]);
+      expect(p.updatedError, "Couldn't reach Homebase");
+    });
+
+    test('openUpdated shows the list; choosing a type leaves it', () async {
+      p.openUpdated();
+      expect(p.showUpdated, isTrue);
+      _FakeApi.ok(api.callTo('GET', '/media/items/updated'), []);
+      final s = p.selectType('FANFICTION');
+      expect(p.showUpdated, isFalse);
+      _FakeApi.ok(api.callTo('GET', '/media/items?type=FANFICTION'), []);
+      await s;
+    });
+
+    test('caught up removes an item from the list; deleting does too', () async {
+      final f = p.loadUpdated();
+      _FakeApi.ok(api.callTo('GET', '/media/items/updated'), [upd(1), upd(2)]);
+      await f;
+
+      final c = p.caughtUp(p.updated!.first);
+      _FakeApi.ok(api.callTo('POST', '/media/items/1/caught-up'), upd(1, status: 'Caught Up'));
+      await c;
+      expect(p.updated!.map((i) => i.id), [2]);
+
+      final d = p.delete(p.updated!.first);
+      _FakeApi.ok(api.callTo('DELETE', '/media/items/2'), null);
+      await d;
+      expect(p.updated, isEmpty);
+    });
+
+    test('an edit that makes an item Updated adds it', () async {
+      final f = p.loadUpdated();
+      _FakeApi.ok(api.callTo('GET', '/media/items/updated'), []);
+      await f;
+      final e = p.quickPatch(MediaItem.fromJson(json(5)), {'status': 'Updated'});
+      _FakeApi.ok(api.callTo('PATCH', '/media/items/5'), upd(5));
+      await e;
+      expect(p.updated!.map((i) => i.id), [5]);
     });
   });
 }
