@@ -278,6 +278,8 @@ void main() {
       expect(runSummary(run(finished: DateTime(2026, 12, 8, 2, 40)), labels, now), 'All types · finished 8 Dec 02:40');
       expect(runSummary(run(type: null), labels, now), 'Update · finished 10:42');
       expect(runSummary(run(status: 'none'), labels, now), 'No updates run yet');
+      expect(runSummary(run(conclusion: 'timed_out'), labels, now), 'All types · timed out 10:42');
+      expect(runSummary(run(conclusion: null), labels, now), 'All types · finished 10:42');
     });
   });
 }

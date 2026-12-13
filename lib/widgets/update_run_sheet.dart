@@ -60,14 +60,15 @@ class _UpdateRunSheetState extends State<UpdateRunSheet> {
     _timer = mounted && (_run?.isActive ?? false) ? Timer(updateRunPollInterval, _refresh) : null;
   }
 
-  Future<void> _refresh() async {
+  /// [keepError]: a failed start's explanation stays visible after this refresh.
+  Future<void> _refresh({bool keepError = false}) async {
     final wasActive = _run?.isActive ?? false;
     final (run, error) = await _provider.latestUpdateRun();
     if (!mounted) return;
     setState(() {
       _loading = false;
       if (run != null) _run = run;
-      _error = error;
+      if (!keepError) _error = error;
     });
     if (wasActive && run?.status == 'completed') unawaited(_provider.reloadAfterRun(run!.type));
     _schedule();
@@ -87,7 +88,7 @@ class _UpdateRunSheetState extends State<UpdateRunSheet> {
     });
     // A refusal usually means a run is already going: show it.
     if (error != null) {
-      await _refresh();
+      await _refresh(keepError: true);
     } else {
       _schedule();
     }
@@ -99,7 +100,7 @@ class _UpdateRunSheetState extends State<UpdateRunSheet> {
     final labels = {for (final t in types) t.type: t.label};
     final run = _run;
     final active = run?.isActive ?? false;
-    final failed = run != null && run.status == 'completed' && run.conclusion != 'success';
+    final failed = run != null && run.status == 'completed' && run.conclusion != null && run.conclusion != 'success';
 
     return Material(
       color: AppColors.bg,

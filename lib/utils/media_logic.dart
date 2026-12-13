@@ -207,7 +207,7 @@ String runSummary(UpdateRun run, Map<String, String> labels, [DateTime? now]) {
       final word = switch (run.conclusion) {
         'success' || null => 'finished',
         'failure' => 'failed',
-        final other => other,
+        final other => other.replaceAll('_', ' '),
       };
       return '$who · $word ${at(run.finishedAt)}';
   }

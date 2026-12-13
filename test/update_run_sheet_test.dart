@@ -104,4 +104,18 @@ void main() {
 
     expect(find.textContaining('APP_GITHUB_TOKEN'), findsOneWidget);
   });
+
+  testWidgets("a refused start keeps GitHub's reason on screen", (tester) async {
+    final api = _RunApi()
+      ..latest = _ok({'status': 'completed', 'conclusion': 'success', 'type': 'ALL', 'finishedAt': DateTime.now().toUtc().toIso8601String()})
+      ..startReply = {'success': false, 'error': {'detail': 'Resource not accessible by personal access token'}, 'status': 502};
+    await _pump(tester, api);
+
+    await tester.tap(find.text('Run update'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('Resource not accessible'), findsOneWidget);
+    expect(find.textContaining('All types · finished'), findsOneWidget);
+  });
 }
