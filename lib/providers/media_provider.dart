@@ -257,6 +257,44 @@ class MediaProvider extends ChangeNotifier {
     }
   }
 
+  /// Starts the media update workflow for [type], or every type when null.
+  Future<(UpdateRun?, String?)> startUpdateRun(String? type) =>
+      _runCall(() => _api.post('/media/update-runs', {'type': type}));
+
+  /// The last media update run, or why it can't be read.
+  Future<(UpdateRun?, String?)> latestUpdateRun() => _runCall(() => _api.get('/media/update-runs/latest'));
+
+  Future<(UpdateRun?, String?)> _runCall(Future<Map<String, dynamic>> Function() call) async {
+    try {
+      final response = await call();
+      final failure = errorMessage(response);
+      if (failure != null) return (null, failure);
+      return (UpdateRun.fromJson(Map<String, dynamic>.from(response['data'] as Map)), null);
+    } catch (e) {
+      return (null, errorMessage(e));
+    }
+  }
+
+  /// After a run finishes, quietly reloads the cached lists it covered
+  /// ([type] 'ALL' or null means all of them) without changing the selection.
+  Future<void> reloadAfterRun(String? type) async {
+    final targets = [for (final t in itemsByType.keys) if (type == null || type == 'ALL' || type == t) t];
+    await Future.wait(targets.map((t) async {
+      final seq = (_latestRequest[t] ?? 0) + 1;
+      _latestRequest[t] = seq;
+      try {
+        final response = await _api.get('/media/items?type=$t');
+        if (_latestRequest[t] != seq || errorMessage(response) != null) return;
+        itemsByType[t] = [
+          for (final e in response['data'] as List) MediaItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        ];
+        _notify();
+      } catch (_) {
+        // The list keeps its old contents; the user can pull to refresh.
+      }
+    }));
+  }
+
   /// `(item, null)` on success; the new item is appended if its type's list
   /// is cached.
   Future<(MediaItem?, String?)> create(String type, Map<String, dynamic> body) async {

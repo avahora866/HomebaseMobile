@@ -309,4 +309,62 @@ void main() {
     _FakeApi.ok(api.calls.last, []);
     await f;
   });
+
+  group('update runs', () {
+    test('startUpdateRun posts the type (null for all) and parses the run', () async {
+      final f = p.startUpdateRun('MANGA');
+      final call = api.callTo('POST', '/media/update-runs');
+      expect(call.body, {'type': 'MANGA'});
+      _FakeApi.ok(call, {'status': 'requested', 'conclusion': null, 'type': 'MANGA', 'startedAt': '2026-12-13T10:00:00Z', 'finishedAt': null, 'url': null});
+      final (run, err) = await f;
+      expect(err, isNull);
+      expect(run!.status, 'requested');
+      expect(run.isActive, isTrue);
+      expect(run.startedAt, DateTime.utc(2026, 12, 13, 10));
+
+      final g = p.startUpdateRun(null);
+      expect(api.callTo('POST', '/media/update-runs').body, {'type': null});
+      _FakeApi.refuse(api.callTo('POST', '/media/update-runs'), 'An update is already running (Manga).');
+      expect((await g).$2, 'An update is already running (Manga).');
+    });
+
+    test('latestUpdateRun reads the last run or the reason it cannot', () async {
+      final f = p.latestUpdateRun();
+      _FakeApi.ok(api.callTo('GET', '/media/update-runs/latest'),
+          {'status': 'completed', 'conclusion': 'failure', 'type': 'ALL', 'startedAt': null, 'finishedAt': '2026-12-13T10:42:00Z', 'url': 'u'});
+      final (run, _) = await f;
+      expect(run!.conclusion, 'failure');
+      expect(run.isActive, isFalse);
+      expect(run.url, 'u');
+
+      final g = p.latestUpdateRun();
+      api.callTo('GET', '/media/update-runs/latest').reply.completeError(Exception('down'));
+      expect((await g).$2, "Couldn't reach Homebase");
+    });
+
+    test('reloadAfterRun refreshes only the cached types the run covered, without selecting them', () async {
+      final a = p.selectType('FANFICTION');
+      _FakeApi.ok(api.callTo('GET', '/media/items?type=FANFICTION'), []);
+      await a;
+      final b = p.selectType('MANGA');
+      _FakeApi.ok(api.callTo('GET', '/media/items?type=MANGA'), []);
+      await b;
+      api.calls.clear();
+
+      final r = p.reloadAfterRun('FANFICTION');
+      expect(api.calls.map((c) => c.endpoint), ['/media/items?type=FANFICTION']);
+      _FakeApi.ok(api.calls.single, [json(9)]);
+      await r;
+      expect(p.itemsByType['FANFICTION']!.single.id, 9);
+      expect(p.selectedType, 'MANGA');
+
+      api.calls.clear();
+      final all = p.reloadAfterRun('ALL');
+      expect(api.calls.map((c) => c.endpoint).toSet(), {'/media/items?type=FANFICTION', '/media/items?type=MANGA'});
+      for (final c in [...api.calls]) {
+        _FakeApi.ok(c, []);
+      }
+      await all;
+    });
+  });
 }

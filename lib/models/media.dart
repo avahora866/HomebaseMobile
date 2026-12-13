@@ -190,3 +190,37 @@ class MediaFilters {
         animated: animated ?? this.animated,
       );
 }
+
+/// The last media update run (`GET /media/update-runs/latest`).
+class UpdateRun {
+  /// none, requested, queued, in_progress or completed.
+  final String status;
+  final String? conclusion;
+
+  /// 'ALL', a media type, or null for runs from before runs named their type.
+  final String? type;
+  final DateTime? startedAt;
+  final DateTime? finishedAt;
+  final String? url;
+
+  const UpdateRun({
+    required this.status,
+    this.conclusion,
+    this.type,
+    this.startedAt,
+    this.finishedAt,
+    this.url,
+  });
+
+  factory UpdateRun.fromJson(Map<String, dynamic> j) => UpdateRun(
+        status: j['status'] as String? ?? 'none',
+        conclusion: j['conclusion'] as String?,
+        type: j['type'] as String?,
+        startedAt: DateTime.tryParse(j['startedAt'] as String? ?? ''),
+        finishedAt: DateTime.tryParse(j['finishedAt'] as String? ?? ''),
+        url: j['url'] as String?,
+      );
+
+  /// Still starting, queued or running, so worth polling.
+  bool get isActive => status == 'requested' || status == 'queued' || status == 'in_progress';
+}

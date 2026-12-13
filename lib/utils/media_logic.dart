@@ -179,3 +179,36 @@ List<String> matchOptions(List<String> options, String query) {
   if (q.isEmpty) return options;
   return options.where((o) => o.toLowerCase().contains(q)).toList();
 }
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "Manga · finished 10:42", "All types · running since 10:31", … Older days
+/// add the date ("8 Dec 02:40"). Same wording as the web app.
+String runSummary(UpdateRun run, Map<String, String> labels, [DateTime? now]) {
+  if (run.status == 'none') return 'No updates run yet';
+  final who = run.type == 'ALL' ? 'All types' : (run.type == null ? 'Update' : labels[run.type] ?? run.type!);
+  final today = (now ?? DateTime.now()).toLocal();
+  String at(DateTime? t) {
+    if (t == null) return '';
+    final d = t.toLocal();
+    final time = '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final sameDay = d.year == today.year && d.month == today.month && d.day == today.day;
+    return sameDay ? time : '${d.day} ${_months[d.month - 1]} $time';
+  }
+
+  switch (run.status) {
+    case 'requested':
+      return '$who · starting…';
+    case 'queued':
+      return '$who · queued';
+    case 'in_progress':
+      return '$who · running since ${at(run.startedAt)}';
+    default:
+      final word = switch (run.conclusion) {
+        'success' || null => 'finished',
+        'failure' => 'failed',
+        final other => other.replaceAll('_', ' '),
+      };
+      return '$who · $word ${at(run.finishedAt)}';
+  }
+}
