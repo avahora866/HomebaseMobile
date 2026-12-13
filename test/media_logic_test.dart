@@ -251,4 +251,33 @@ void main() {
       expect(matchOptions(opts, 'zzz'), isEmpty);
     });
   });
+
+  group('runSummary', () {
+    final now = DateTime(2026, 12, 13, 12);
+    const labels = {'MANGA': 'Manga'};
+    UpdateRun run({String status = 'completed', String? conclusion = 'success', String? type = 'ALL', DateTime? finished}) =>
+        UpdateRun(
+          status: status,
+          conclusion: conclusion,
+          type: type,
+          startedAt: DateTime(2026, 12, 13, 10, 31),
+          finishedAt: finished ?? DateTime(2026, 12, 13, 10, 42),
+          url: 'u',
+        );
+
+    test('describes each state with the type and time', () {
+      expect(runSummary(run(), labels, now), 'All types · finished 10:42');
+      expect(runSummary(run(conclusion: 'failure', type: 'MANGA'), labels, now), 'Manga · failed 10:42');
+      expect(runSummary(run(conclusion: 'cancelled'), labels, now), 'All types · cancelled 10:42');
+      expect(runSummary(run(status: 'in_progress'), labels, now), 'All types · running since 10:31');
+      expect(runSummary(run(status: 'queued'), labels, now), 'All types · queued');
+      expect(runSummary(run(status: 'requested'), labels, now), 'All types · starting…');
+    });
+
+    test('adds the date for other days and copes with unknown types and no runs', () {
+      expect(runSummary(run(finished: DateTime(2026, 12, 8, 2, 40)), labels, now), 'All types · finished 8 Dec 02:40');
+      expect(runSummary(run(type: null), labels, now), 'Update · finished 10:42');
+      expect(runSummary(run(status: 'none'), labels, now), 'No updates run yet');
+    });
+  });
 }

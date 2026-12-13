@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../utils/media_logic.dart';
 import '../widgets/media_add_sheet.dart';
 import '../widgets/media_filter_sheet.dart';
+import '../widgets/update_run_sheet.dart';
 import 'media_detail_route.dart';
 
 const _sortLabels = {'name': 'Name', 'rating': 'Rating', 'logDate': 'Last checked'};
@@ -92,7 +93,7 @@ class _MediaScreenState extends State<MediaScreen> {
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _header(context),
+                  _header(context, provider),
                   if (provider.types.isNotEmpty) _typeChips(provider),
                   if (provider.error != null) _errorBanner(provider.error!),
                   Expanded(child: _body(provider, info, cached)),
@@ -105,7 +106,7 @@ class _MediaScreenState extends State<MediaScreen> {
     );
   }
 
-  Widget _header(BuildContext context) => Container(
+  Widget _header(BuildContext context, MediaProvider provider) => Container(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.divider, width: 2))),
         child: Row(
@@ -116,6 +117,13 @@ class _MediaScreenState extends State<MediaScreen> {
             ),
             const SizedBox(width: 14),
             Expanded(child: Text('Media', style: AppTypography.heading(17))),
+            if (provider.types.isNotEmpty)
+              IconButton(
+                tooltip: 'Run update',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => showUpdateRunSheet(context),
+                icon: const Icon(Icons.sync_rounded, size: 22, color: AppColors.text),
+              ),
           ],
         ),
       );
