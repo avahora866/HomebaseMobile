@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import '../theme/app_theme.dart';
 
-/// Shared markdown styling for server-returned content (interesting facts,
-/// trunk notes) — Archivo throughout, accent-toned code/quotes, rounded
+/// Shared markdown styling for server-returned content (trunk
+/// notes) — Archivo throughout, accent-toned code/quotes, rounded
 /// corners, matching the modernist system.
 MarkdownStyleSheet modernistMarkdownStyle({Color accent = AppColors.accent}) {
   return MarkdownStyleSheet(
