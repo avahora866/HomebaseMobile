@@ -32,10 +32,9 @@ void main() {
 
     // "Homebase" appears twice: the header title and the (off-screen) drawer title.
     expect(find.text('Homebase'), findsNWidgets(2));
-    // "Interesting Fact" appears twice: the category filter chip and the job name.
     expect(find.text('Random Media'), findsOneWidget);
     expect(find.text('Media Search'), findsNothing);
-    expect(find.text('Interesting Fact'), findsAtLeastNWidgets(1));
+    expect(find.text('Interesting Fact'), findsNothing);
     expect(find.text('Random Trunk'), findsOneWidget);
   });
 
