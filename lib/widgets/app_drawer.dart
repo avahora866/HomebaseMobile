@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-enum DrawerDestination { home, budget, netWorth, projectTracker, media, learningPath, settings }
+enum DrawerDestination { home, budget, netWorth, projectTracker, media, youtube, learningPath, settings }
 
 /// The two destinations that sit under the Finance parent — the group starts
 /// expanded whenever one of them is the active screen.
@@ -21,6 +21,7 @@ class AppDrawerOverlay extends StatefulWidget {
   final VoidCallback onNetWorth;
   final VoidCallback onProjectTracker;
   final VoidCallback onMedia;
+  final VoidCallback onYouTube;
   final VoidCallback onLearningPath;
   final VoidCallback onSettings;
 
@@ -34,6 +35,7 @@ class AppDrawerOverlay extends StatefulWidget {
     required this.onNetWorth,
     required this.onProjectTracker,
     required this.onMedia,
+    required this.onYouTube,
     required this.onLearningPath,
     required this.onSettings,
   });
@@ -123,6 +125,11 @@ class _AppDrawerOverlayState extends State<AppDrawerOverlay> {
                         label: 'Media',
                         active: widget.active == DrawerDestination.media,
                         onTap: widget.onMedia,
+                      ),
+                      _DrawerItem(
+                        label: 'YouTube',
+                        active: widget.active == DrawerDestination.youtube,
+                        onTap: widget.onYouTube,
                       ),
                       _DrawerItem(
                         label: 'Learning Path',

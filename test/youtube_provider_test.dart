@@ -23,8 +23,8 @@ class _FakeApi implements ApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-void ok(_Call c, Object data) => c.reply.complete({'success': true, 'data': data});
-void refuse(_Call c, String message) =>
+void _ok(_Call c, Object data) => c.reply.complete({'success': true, 'data': data});
+void _refuse(_Call c, String message) =>
     c.reply.complete({'success': false, 'error': {'detail': message}, 'status': 503});
 
 Map<String, dynamic> playlist(String id) => {'id': id, 'title': id, 'itemCount': 1, 'displayTitle': id};
@@ -41,12 +41,12 @@ void main() {
     final p = YouTubeProvider(api: api);
     final first = p.loadPlaylists();
     expect(p.playlistsLoading, isTrue);
-    ok(api.calls.single, [playlist('watch-later')]);
+    _ok(api.calls.single, [playlist('watch-later')]);
     await first;
     expect(p.playlists!.single.id, 'watch-later');
     final again = p.loadPlaylists(refresh: true);
     expect(api.calls.last.endpoint, '/youtube/playlists?refresh=true');
-    ok(api.calls.last, [playlist('watch-later'), playlist('P1')]);
+    _ok(api.calls.last, [playlist('watch-later'), playlist('P1')]);
     await again;
     expect(p.playlists, hasLength(2));
     expect(p.playlistsLoading, isFalse);
@@ -56,10 +56,10 @@ void main() {
     final api = _FakeApi();
     final p = YouTubeProvider(api: api);
     final first = p.loadPlaylists();
-    ok(api.calls.single, [playlist('watch-later')]);
+    _ok(api.calls.single, [playlist('watch-later')]);
     await first;
     final again = p.loadPlaylists(refresh: true);
-    refuse(api.calls.last, 'Set APP_YOUTUBE_API_KEY');
+    _refuse(api.calls.last, 'Set APP_YOUTUBE_API_KEY');
     await again;
     expect(p.playlists!.single.id, 'watch-later');
     expect(p.playlistsError, 'Set APP_YOUTUBE_API_KEY');
@@ -71,9 +71,9 @@ void main() {
     final a = p.openPlaylist('a');
     final b = p.openPlaylist('b');
     expect(api.calls.map((c) => c.endpoint), ['/youtube/playlists/a/videos', '/youtube/playlists/b/videos']);
-    ok(api.calls[1], videos('vb'));
+    _ok(api.calls[1], videos('vb'));
     await b;
-    ok(api.calls[0], videos('va'));
+    _ok(api.calls[0], videos('va'));
     await a;
     expect(p.selectedId, 'b');
     expect(p.videosLoading, isFalse);
@@ -85,13 +85,13 @@ void main() {
     final api = _FakeApi();
     final p = YouTubeProvider(api: api);
     final first = p.openPlaylist('x');
-    ok(api.calls.single, videos('v'));
+    _ok(api.calls.single, videos('v'));
     await first;
     await p.openPlaylist('x');
     expect(api.calls, hasLength(1));
     final again = p.openPlaylist('x', refresh: true);
     expect(api.calls.last.endpoint, '/youtube/playlists/x/videos?refresh=true');
-    ok(api.calls.last, videos('v2'));
+    _ok(api.calls.last, videos('v2'));
     await again;
     expect(p.videosById['x']!.videos.single.id, 'v2');
   });
@@ -100,7 +100,7 @@ void main() {
     final api = _FakeApi();
     final p = YouTubeProvider(api: api);
     final f = p.openPlaylist('watch-later');
-    refuse(api.calls.single, 'Set APP_YOUTUBE_API_KEY and APP_YOUTUBE_CHANNEL_ID on Render');
+    _refuse(api.calls.single, 'Set APP_YOUTUBE_API_KEY and APP_YOUTUBE_CHANNEL_ID on Render');
     await f;
     expect(p.videosError, contains('APP_YOUTUBE_API_KEY'));
     expect(p.videosLoading, isFalse);
