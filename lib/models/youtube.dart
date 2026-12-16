@@ -12,6 +12,9 @@ class YouTubePlaylist {
   final String? topic;
   final String displayTitle;
 
+  /// Set on Watch Later when the YouTube settings are missing on the server.
+  final String? notice;
+
   const YouTubePlaylist({
     required this.id,
     required this.title,
@@ -21,6 +24,7 @@ class YouTubePlaylist {
     required this.area,
     required this.topic,
     required this.displayTitle,
+    this.notice,
   });
 
   factory YouTubePlaylist.fromJson(Map<String, dynamic> json) => YouTubePlaylist(
@@ -32,6 +36,7 @@ class YouTubePlaylist {
         area: json['area'] as String?,
         topic: json['topic'] as String?,
         displayTitle: (json['displayTitle'] as String?) ?? (json['title'] as String?) ?? '',
+        notice: json['notice'] as String?,
       );
 }
 

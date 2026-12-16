@@ -100,7 +100,9 @@ void main() {
 
   testWidgets('without YouTube set up, Watch Later still lists and opening it explains why', (tester) async {
     await _pump(tester, {
-      '/youtube/playlists': _ok([_pl('watch-later', 'Watch Later')]),
+      '/youtube/playlists': _ok([
+        {..._pl('watch-later', 'Watch Later'), 'notice': 'Set APP_YOUTUBE_API_KEY and APP_YOUTUBE_CHANNEL_ID on Render to show your playlists'},
+      ]),
       '/youtube/playlists/watch-later/videos': {
         'success': false,
         'error': {'detail': 'Set APP_YOUTUBE_API_KEY and APP_YOUTUBE_CHANNEL_ID on Render'},
@@ -108,6 +110,7 @@ void main() {
       },
     });
     expect(find.text('Watch Later'), findsOneWidget);
+    expect(find.textContaining('to show your playlists'), findsOneWidget);
     expect(find.textContaining('Area:'), findsNothing);
     await tester.tap(find.text('Watch Later'));
     await tester.pumpAndSettle();

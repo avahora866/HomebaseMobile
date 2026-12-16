@@ -75,6 +75,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> {
           final areas = areasOf(all);
           final topics = topicsOf(all, _area);
           final shown = filterPlaylists(all, search: _search.text, area: _area, topic: _topic);
+          final notice = all.map((p) => p.notice).firstWhere((n) => n != null, orElse: () => null);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -129,6 +130,11 @@ class _YouTubeScreenState extends State<YouTubeScreen> {
                     Expanded(child: Text(provider.playlistsError!, style: AppTypography.body(13, color: AppColors.ink(0.8)))),
                     TextButton(onPressed: () => provider.loadPlaylists(refresh: true), child: const Text('Retry')),
                   ]),
+                ),
+              if (notice != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                  child: Text(notice, style: AppTypography.body(13, color: AppColors.ink(0.7))),
                 ),
               Expanded(
                 child: provider.playlists == null
