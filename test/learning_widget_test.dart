@@ -72,6 +72,28 @@ void main() {
     expect(find.text('New Specialisation'), findsOneWidget);
   });
 
+  testWidgets('Field cards show what is active, and tapping an item opens its specialisation',
+      (WidgetTester tester) async {
+    usePhone(tester);
+    final provider = LearningProvider();
+    await pumpScreen(tester, provider, const LearningPathScreen());
+    provider.seedFieldsForTest([cooking, robotics]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('ACTIVE'), findsNWidgets(2));
+    expect(find.text('Salt Fat Acid Heat'), findsOneWidget);
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Seasoning · Basic'), findsOneWidget);
+    expect(find.text('4 of 12'), findsOneWidget);
+    expect(find.text('Dinner party'), findsOneWidget);
+    expect(find.text('Project'), findsOneWidget);
+    expect(find.text('Nothing active'), findsOneWidget);
+
+    await tester.tap(find.text('Dinner party'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SpecialisationScreen), findsOneWidget);
+  });
+
   testWidgets('Specialisation tree starts collapsed and expands level by level', (WidgetTester tester) async {
     usePhone(tester);
     final provider = LearningProvider();

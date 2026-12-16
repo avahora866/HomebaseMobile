@@ -85,11 +85,16 @@ class LearningField {
   final FieldCapabilities capabilities;
   final List<SpecialisationSummary> specialisations;
 
+  /// In Progress resources and linked projects anywhere in the field, in
+  /// display order. Derived by the server from statuses — never stored.
+  final List<ActiveItem> active;
+
   const LearningField({
     required this.id,
     required this.name,
     required this.capabilities,
     required this.specialisations,
+    this.active = const [],
   });
 
   factory LearningField.fromJson(Map<String, dynamic> json) => LearningField(
@@ -100,6 +105,10 @@ class LearningField {
             .cast<Map<String, dynamic>>()
             .map(SpecialisationSummary.fromJson)
             .toList(),
+        active: ((json['active'] as List<dynamic>?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(ActiveItem.fromJson)
+            .toList(),
       );
 
   LearningField copyWith({List<SpecialisationSummary>? specialisations}) => LearningField(
@@ -107,7 +116,68 @@ class LearningField {
         name: name,
         capabilities: capabilities,
         specialisations: specialisations ?? this.specialisations,
+        active: active,
       );
+}
+
+enum ActiveItemKind { resource, project }
+
+/// Something In Progress in a field: a resource, or a linked project whose
+/// own status is In Progress.
+class ActiveItem {
+  final ActiveItemKind kind;
+
+  /// Resource id, or project id for a project.
+  final int id;
+  final String title;
+
+  /// null for a project.
+  final ResourceType? resourceType;
+  final int specialisationId;
+  final String specialisationName;
+
+  /// null when it sits on the specialisation itself.
+  final int? topicId;
+  final String? topicName;
+  final int? progressCurrent;
+  final int? progressTotal;
+
+  const ActiveItem({
+    required this.kind,
+    required this.id,
+    required this.title,
+    required this.resourceType,
+    required this.specialisationId,
+    required this.specialisationName,
+    required this.topicId,
+    required this.topicName,
+    required this.progressCurrent,
+    required this.progressTotal,
+  });
+
+  factory ActiveItem.fromJson(Map<String, dynamic> json) => ActiveItem(
+        kind: json['kind'] == 'PROJECT' ? ActiveItemKind.project : ActiveItemKind.resource,
+        id: json['id'] as int,
+        title: json['title'] as String,
+        resourceType: json['resourceType'] == null ? null : ResourceType.fromJson(json['resourceType'] as String),
+        specialisationId: json['specialisationId'] as int,
+        specialisationName: json['specialisationName'] as String,
+        topicId: json['topicId'] as int?,
+        topicName: json['topicName'] as String?,
+        progressCurrent: json['progressCurrent'] as int?,
+        progressTotal: json['progressTotal'] as int?,
+      );
+
+  /// "Book", "Course", … for a resource; "Project" for a linked project.
+  String get kindLabel =>
+      kind == ActiveItemKind.project || resourceType == null ? 'Project' : resourceType!.label;
+
+  /// "Seasoning · Basic", or just the specialisation when it sits on it directly.
+  String get where => topicName == null ? specialisationName : '$topicName · $specialisationName';
+
+  /// "4 of 12", or null when no progress is set.
+  String? get progressLabel =>
+      progressCurrent != null && progressTotal != null ? '$progressCurrent of $progressTotal' : null;
 }
 
 /// A project-tracker project placed under a topic or specialisation — a

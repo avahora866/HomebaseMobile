@@ -113,6 +113,18 @@ final cooking = LearningField.fromJson({
     {'id': 2, 'name': 'Basic', 'basic': true, 'rollupRating': 3.25, 'ratedLeafCount': 3, 'leafCount': 3},
     {'id': 3, 'name': 'French', 'basic': false, 'rollupRating': 2.5, 'ratedLeafCount': 2, 'leafCount': 2},
   ],
+  'active': [
+    {
+      'kind': 'RESOURCE', 'id': 21, 'title': 'Salt Fat Acid Heat', 'resourceType': 'BOOK',
+      'specialisationId': 2, 'specialisationName': 'Basic', 'topicId': 30, 'topicName': 'Seasoning',
+      'progressCurrent': 4, 'progressTotal': 12,
+    },
+    {
+      'kind': 'PROJECT', 'id': 7, 'title': 'Dinner party', 'resourceType': null,
+      'specialisationId': 3, 'specialisationName': 'French', 'topicId': null, 'topicName': null,
+      'progressCurrent': null, 'progressTotal': null,
+    },
+  ],
 });
 
 final robotics = LearningField.fromJson({

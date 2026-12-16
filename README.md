@@ -117,7 +117,7 @@ lib/
 │   ├── project_tracker_screen.dart  # Project Tracker → project list by category/status
 │   ├── project_detail_screen.dart   # Project Tracker → one project's tasks (add/edit/delete)
 │   ├── fanfiction_chapters_screen.dart # Chapter list for a fanfiction pick (see Known limitations)
-│   ├── learning_path_screen.dart    # Learning Path → fields overview
+│   ├── learning_path_screen.dart    # Learning Path → fields overview (with each field's Active list)
 │   ├── specialisation_screen.dart   # Learning Path → one specialisation's topic tree
 │   ├── topic_detail_screen.dart     # Learning Path → one topic (rate, subtopics, prereqs, logs, links)
 │   └── settings_screen.dart         # About / server info

@@ -27,8 +27,8 @@ class _LearningPathScreenState extends State<LearningPathScreen> {
     });
   }
 
-  void _openSpecialisation(SpecialisationSummary spec) {
-    Navigator.of(context).push(slideRoute(SpecialisationScreen(specialisationId: spec.id)));
+  void _openSpecialisation(int specialisationId) {
+    Navigator.of(context).push(slideRoute(SpecialisationScreen(specialisationId: specialisationId)));
   }
 
   void _newSpecialisation(LearningField field) {
@@ -137,7 +137,8 @@ class _LearningPathScreenState extends State<LearningPathScreen> {
 
 class _FieldCard extends StatelessWidget {
   final LearningField field;
-  final ValueChanged<SpecialisationSummary> onOpen;
+  /// Opens a specialisation by id.
+  final ValueChanged<int> onOpen;
   final VoidCallback onNewSpecialisation;
   final VoidCallback onEdit;
 
@@ -178,7 +179,9 @@ class _FieldCard extends StatelessWidget {
             children: [for (final label in field.capabilities.labels) _CapabilityTag(label)],
           ),
           const SizedBox(height: 12),
-          for (final spec in field.specialisations) _SpecialisationRow(spec: spec, onTap: () => onOpen(spec)),
+          _ActiveSection(items: field.active, onOpen: onOpen),
+          const SizedBox(height: 10),
+          for (final spec in field.specialisations) _SpecialisationRow(spec: spec, onTap: () => onOpen(spec.id)),
           const SizedBox(height: 6),
           Wrap(
             spacing: 18,
@@ -197,6 +200,86 @@ class _FieldCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// What's In Progress anywhere in the field; tapping an item opens the
+/// specialisation it sits in.
+class _ActiveSection extends StatelessWidget {
+  final List<ActiveItem> items;
+  final ValueChanged<int> onOpen;
+  const _ActiveSection({required this.items, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('ACTIVE',
+            style: AppTypography.heading(10, weight: FontWeight.w700, color: AppColors.ink(0.55))
+                .copyWith(letterSpacing: 0.9)),
+        const SizedBox(height: 6),
+        if (items.isEmpty)
+          Text('Nothing active',
+              style: AppTypography.body(12, color: AppColors.ink(0.5)).copyWith(fontStyle: FontStyle.italic)),
+        for (final item in items) _ActiveRow(item: item, onTap: () => onOpen(item.specialisationId)),
+      ],
+    );
+  }
+}
+
+class _ActiveRow extends StatelessWidget {
+  final ActiveItem item;
+  final VoidCallback onTap;
+  const _ActiveRow({required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isProject = item.kind == ActiveItemKind.project;
+    final progress = item.progressLabel;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Container(
+              width: 58,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              decoration: BoxDecoration(
+                color: isProject ? AppColors.neutral200 : AppColors.accent100,
+                borderRadius: BorderRadius.circular(AppRadius.tag),
+              ),
+              child: Text(item.kindLabel,
+                  style: AppTypography.heading(10,
+                      weight: FontWeight.w600, color: isProject ? AppColors.neutral800 : AppColors.accent800)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.title,
+                      style: AppTypography.heading(13, weight: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  Text(item.where,
+                      style: AppTypography.body(11, color: AppColors.ink(0.55)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+            if (progress != null) ...[
+              const SizedBox(width: 8),
+              Text(progress, style: AppTypography.body(11, color: AppColors.ink(0.7))),
+            ],
+          ],
+        ),
       ),
     );
   }
