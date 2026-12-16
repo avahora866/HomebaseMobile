@@ -106,5 +106,20 @@ void main() {
     expect(french.rollupRating, 4.0);
     expect(french.ratedLeafCount, 3);
     expect(provider.detail(3)!.rollupRating, 4.0);
+    expect(provider.fields.single.active, hasLength(2));
+  });
+
+  test('active items parse both kinds and describe type, place and progress', () {
+    final book = cooking.active.first;
+    final project = cooking.active.last;
+    expect(book.kind, ActiveItemKind.resource);
+    expect(book.kindLabel, 'Book');
+    expect(book.where, 'Seasoning · Basic');
+    expect(book.progressLabel, '4 of 12');
+    expect(project.kind, ActiveItemKind.project);
+    expect(project.kindLabel, 'Project');
+    expect(project.where, 'French');
+    expect(project.progressLabel, isNull);
+    expect(robotics.active, isEmpty);
   });
 }

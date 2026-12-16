@@ -7,7 +7,6 @@ import '../theme/app_theme.dart';
 import '../config/app_config.dart';
 import '../widgets/atoms.dart';
 import '../widgets/param_form.dart';
-import '../widgets/interesting_fact_card.dart';
 import '../widgets/media_result_card.dart';
 import '../widgets/trunk_result_card.dart';
 import '../widgets/result_states.dart';
@@ -103,8 +102,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   Widget _buildSuccessResult(Job job) {
-    if (job.id == 'reset_interesting_fact') return const ResetSuccessCard();
-
     if (job.result == null) return const EmptyResultCard();
 
     if (job.id == 'random_media' && job.result is Map) {
@@ -112,10 +109,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (result['media'] == null) return const EmptyResultCard();
       final mediaType = job.paramValues?['media'];
       return MediaResultCard(result: result, category: mediaType ?? job.category.label);
-    }
-
-    if (job.id == 'interesting_fact') {
-      return InterestingFactCard(markdown: job.result as String);
     }
 
     if (job.id == 'random_trunk' && job.result is Map) {

@@ -7,15 +7,12 @@ enum JobStatus { idle, loading, success, error }
 /// Section a [Job] is grouped under on the home screen.
 enum JobCategory {
   media,
-  interestingFact,
   cs;
 
   String get label {
     switch (this) {
       case JobCategory.media:
         return 'Media';
-      case JobCategory.interestingFact:
-        return 'Interesting Fact';
       case JobCategory.cs:
         return 'CS';
     }
