@@ -56,6 +56,14 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
+  /// The other project's screen can add, remove or delete links (or the
+  /// project itself), so this screen's links are refetched on the way back.
+  Future<void> _openLinked(int otherProjectId) async {
+    final provider = context.read<ProjectProvider>();
+    await Navigator.of(context).push(slideRoute(ProjectDetailScreen(projectId: otherProjectId)));
+    if (mounted) provider.loadRelations(widget.projectId);
+  }
+
   Future<void> _removeRelation(ProjectRelation relation) async {
     final error = await context.read<ProjectProvider>().deleteRelation(widget.projectId, relation.id);
     if (!mounted || error == null) return;
@@ -160,8 +168,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                         for (final r in relations)
                           _RelationRow(
                             relation: r,
-                            onOpen: () => Navigator.of(context)
-                                .push(slideRoute(ProjectDetailScreen(projectId: r.otherProjectId))),
+                            onOpen: () => _openLinked(r.otherProjectId),
                             onRemove: () => _removeRelation(r),
                           ),
                       const SizedBox(height: 16),

@@ -164,4 +164,45 @@ void main() {
     expect(find.text('House move'), findsOneWidget);
     expect(find.text('+ Add Link'), findsOneWidget);
   });
+
+  testWidgets('coming back from a linked project refreshes the links', (tester) async {
+    final api = _FakeApi()
+      ..responses['GET /projects/1/relations'] = {
+        'success': true,
+        'data': [_blockedByJson]
+      };
+    final provider = ProjectProvider(api: api)
+      ..status = ProjectTrackerStatus.success
+      ..categories = [ProjectCategory(id: 1, name: 'Home')]
+      ..projects = [_project(1, 'Kitchen reno'), _project(2, 'House move')];
+
+    await tester.pumpWidget(ChangeNotifierProvider<ProjectProvider>.value(
+      value: provider,
+      child: MaterialApp(theme: AppTheme.theme, home: const ProjectDetailScreen(projectId: 1)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('House move'));
+    await tester.pumpAndSettle();
+    expect(find.text('LINKED PROJECTS'), findsOneWidget); // now on House move's screen
+
+    // Meanwhile the link is removed on House move's side.
+    api.responses['GET /projects/1/relations'] = {'success': true, 'data': []};
+    Navigator.of(tester.element(find.text('LINKED PROJECTS'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('No linked projects.'), findsOneWidget);
+  });
+
+  test('a failed remove still reloads, so a stale row disappears', () async {
+    final api = _FakeApi()
+      ..responses['DELETE /projects/1/relations/1'] = {
+        'success': false,
+        'status': 404,
+        'error': {'status': 404, 'detail': 'No link with id 1 on project 1'},
+      };
+    final provider = ProjectProvider(api: api)
+      ..seedRelationsForTest(1, [ProjectRelation.fromJson(_blockedByJson)]);
+    final error = await provider.deleteRelation(1, 1);
+    expect(error, 'No link with id 1 on project 1');
+    expect(provider.relationsFor(1), isEmpty);
+  });
 }

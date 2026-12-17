@@ -287,7 +287,12 @@ class ProjectProvider extends ChangeNotifier {
 
   Future<String?> deleteRelation(int projectId, int relationId) async {
     final response = await _delete('/projects/$projectId/relations/$relationId');
-    if (response['success'] != true) return _errorText(response);
+    if (response['success'] != true) {
+      // Most likely the link was already removed from the other end: refetch
+      // so a stale row doesn't linger.
+      await loadRelations(projectId);
+      return _errorText(response);
+    }
     _relationsByProject[projectId] = relationsFor(projectId).where((r) => r.id != relationId).toList();
     notifyListeners();
     await loadRelations(projectId);
