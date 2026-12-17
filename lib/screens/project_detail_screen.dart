@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/project.dart';
+import '../models/project_relation.dart';
 import '../models/task.dart';
 import '../providers/project_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/slide_route.dart';
 import '../widgets/atoms.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/project_form_sheet.dart';
+import '../widgets/relation_form_sheet.dart';
 import '../widgets/task_form_sheet.dart';
 import '../widgets/task_row.dart';
 
@@ -25,7 +28,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<ProjectProvider>().loadTasks(widget.projectId);
+      if (!mounted) return;
+      final provider = context.read<ProjectProvider>();
+      provider.loadTasks(widget.projectId);
+      provider.loadRelations(widget.projectId);
     });
   }
 
@@ -50,6 +56,20 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
+  /// The other project's screen can add, remove or delete links (or the
+  /// project itself), so this screen's links are refetched on the way back.
+  Future<void> _openLinked(int otherProjectId) async {
+    final provider = context.read<ProjectProvider>();
+    await Navigator.of(context).push(slideRoute(ProjectDetailScreen(projectId: otherProjectId)));
+    if (mounted) provider.loadRelations(widget.projectId);
+  }
+
+  Future<void> _removeRelation(ProjectRelation relation) async {
+    final error = await context.read<ProjectProvider>().deleteRelation(widget.projectId, relation.id);
+    if (!mounted || error == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -70,6 +90,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             final project = found;
             final tasks = provider.tasksFor(widget.projectId);
             final loading = provider.tasksLoading(widget.projectId);
+            final relations = provider.relationsFor(widget.projectId);
 
             final byStatus = <TaskStatus, List<Task>>{
               for (final s in TaskStatus.values) s: tasks.where((t) => t.status == s).toList(),
@@ -132,6 +153,30 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          SectionKicker('Linked projects'),
+                          GestureDetector(
+                            onTap: () => showRelationFormSheet(context, projectId: project.id),
+                            child: Text('+ Add Link',
+                                style: AppTypography.heading(12, weight: FontWeight.w700, color: AppColors.accent)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (relations.isEmpty)
+                        Text('No linked projects.', style: AppTypography.body(13, color: AppColors.ink(0.5)))
+                      else
+                        for (final r in relations)
+                          _RelationRow(
+                            relation: r,
+                            onOpen: () => _openLinked(r.otherProjectId),
+                            onRemove: () => _removeRelation(r),
+                          ),
+                      const SizedBox(height: 16),
+                      const ThickDivider(),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
                           SectionKicker('Tasks'),
                           if (project.status.allowsTaskCreation)
                             GestureDetector(
@@ -170,6 +215,47 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _RelationRow extends StatelessWidget {
+  final ProjectRelation relation;
+  final VoidCallback onOpen;
+  final VoidCallback onRemove;
+  const _RelationRow({required this.relation, required this.onOpen, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 86,
+              child: Text(relation.label,
+                  style: AppTypography.heading(10.5, weight: FontWeight.w700, color: AppColors.ink(0.55))),
+            ),
+            Expanded(
+              child: Text(relation.otherProjectName,
+                  style: AppTypography.body(13.5, color: AppColors.text), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            const SizedBox(width: 8),
+            OutlineTag(relation.otherProjectStatus.label),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: onRemove,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(Icons.close_rounded, size: 16, color: AppColors.ink(0.5), semanticLabel: 'Remove link'),
+              ),
+            ),
+          ],
         ),
       ),
     );
