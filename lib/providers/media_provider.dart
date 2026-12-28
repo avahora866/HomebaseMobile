@@ -150,6 +150,23 @@ class MediaProvider extends ChangeNotifier {
     _notify();
   }
 
+  Map<String, int> _readyCounts = {};
+
+  /// Loads how many items are Ready per type. Only a hint on the type chips,
+  /// so a failure just leaves the counts as they were.
+  Future<void> loadReadyCounts() async {
+    try {
+      final response = await _api.get('/media/items/ready-counts');
+      if (errorMessage(response) != null) return;
+      _readyCounts = {
+        for (final e in (response['data'] as Map).entries) e.key as String: (e.value as num).toInt(),
+      };
+      _notify();
+    } catch (_) {
+      // Nothing to show.
+    }
+  }
+
   // ── View ────────────────────────────────────────────────────────────
 
   /// The selected type's top-level items, filtered and sorted.
@@ -159,8 +176,13 @@ class MediaProvider extends ChangeNotifier {
     if (type == null || items == null) return const [];
     final filtered = filterItems(items, filtersByType[type] ?? const MediaFilters.empty());
     final sort = sortByType[type] ?? typeInfo(type)?.sorts.firstOrNull;
-    return sort == null ? filtered : sortItems(filtered, sort);
+    return readyFirst(sort == null ? filtered : sortItems(filtered, sort));
   }
+
+  /// Ready items of [type]: counted from its list once loaded (so edits
+  /// show at once), otherwise the server's count.
+  int readyCount(String type) =>
+      itemsByType[type]?.where((i) => i.status == 'Ready').length ?? _readyCounts[type] ?? 0;
 
   int topLevelCount() {
     final items = selectedType == null ? null : itemsByType[selectedType];

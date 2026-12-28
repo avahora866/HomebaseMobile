@@ -282,4 +282,24 @@ void main() {
       expect(runSummary(run(conclusion: null), labels, now), 'All types · finished 10:42');
     });
   });
+
+  group('waiting and ready', () {
+    test('ready items come first and the rest keep their order', () {
+      final items = [item(status: 'TBR'), item(status: 'Ready'), item(), item(status: 'Ready')];
+      expect(readyFirst(items), [items[1], items[3], items[0], items[2]]);
+    });
+    test('the banner is worded for one and for many', () {
+      expect(readyMessage(1), '1 story is ready to read');
+      expect(readyMessage(2), '2 stories are ready to read');
+    });
+    test('a waiting item is measured against the threshold', () {
+      expect(waitingProgress(item(status: 'Waiting', total: 38), 50), (text: '38 / 50', fraction: 0.76));
+      expect(waitingProgress(item(status: 'Waiting'), 50), (text: '— / 50', fraction: 0.0));
+      expect(waitingProgress(item(status: 'Waiting', total: 60), 50)!.fraction, 1.0);
+    });
+    test('other statuses and types without a threshold have no waiting progress', () {
+      expect(waitingProgress(item(status: 'TBR', total: 38), 50), isNull);
+      expect(waitingProgress(item(status: 'Waiting', total: 38), null), isNull);
+    });
+  });
 }

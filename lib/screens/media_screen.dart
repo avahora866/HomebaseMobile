@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/media.dart';
 import '../providers/media_provider.dart';
 import '../theme/app_theme.dart';
 import '../utils/media_logic.dart';
+import '../widgets/atoms.dart';
 import '../widgets/media_add_sheet.dart';
 import '../widgets/media_filter_sheet.dart';
 import '../widgets/update_run_sheet.dart';
@@ -47,6 +50,7 @@ class _MediaScreenState extends State<MediaScreen> {
     final provider = context.read<MediaProvider>();
     await provider.loadTypes();
     if (!mounted || provider.types.isEmpty) return;
+    unawaited(provider.loadReadyCounts());
     final type = provider.selectedType ?? provider.types.first.type;
     await provider.selectType(type, force: force);
     if (!mounted) return;
@@ -137,11 +141,65 @@ class _MediaScreenState extends State<MediaScreen> {
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
-                  label: Text(t.label),
+                  label: _typeLabel(t, provider.readyCount(t.type)),
                   selected: t.type == provider.selectedType,
                   onSelected: (_) => _select(provider, t.type),
                 ),
               ),
+          ],
+        ),
+      );
+
+  Widget _typeLabel(MediaTypeInfo t, int ready) => ready == 0
+      ? Text(t.label)
+      : Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(t.label),
+            const SizedBox(width: 6),
+            Container(
+              key: Key('ready-count-${t.type}'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: AppColors.accent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Text(
+                '$ready',
+                semanticsLabel: '$ready ready to read',
+                style: AppTypography.body(11, weight: FontWeight.w600, color: AppColors.bg),
+              ),
+            ),
+          ],
+        );
+
+  /// Starts from empty filters, so an earlier search can't hide a ready story.
+  void _toggleReady(MediaProvider provider, bool showing) {
+    provider.setFilters(showing
+        ? const MediaFilters.empty()
+        : const MediaFilters(options: {'status': {'Ready'}}));
+    _syncSearch(provider);
+  }
+
+  Widget _readyBanner(MediaProvider provider, int ready, bool showing) => Container(
+        margin: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+        padding: const EdgeInsets.fromLTRB(14, 2, 6, 2),
+        decoration: BoxDecoration(
+          color: AppColors.accent100,
+          borderRadius: BorderRadius.circular(AppRadius.field),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                ready == 0 ? 'No stories are ready to read' : readyMessage(ready),
+                style: AppTypography.body(13.5, weight: FontWeight.w600, color: AppColors.accent800),
+              ),
+            ),
+            TextButton(
+              onPressed: () => _toggleReady(provider, showing),
+              child: Text(showing ? 'Show all' : 'Show'),
+            ),
           ],
         ),
       );
@@ -183,9 +241,13 @@ class _MediaScreenState extends State<MediaScreen> {
     final sorts = info.sorts.where(_sortLabels.containsKey).toList();
     final sort = provider.sortByType[type] ?? sorts.firstOrNull;
     final active = activeFilterCount(filters);
+    final ready = provider.readyCount(type);
+    final statusFilter = filters.options['status'] ?? const <String>{};
+    final showingReady = statusFilter.length == 1 && statusFilter.contains('Ready');
 
     return Column(
       children: [
+        if (ready > 0 || showingReady) _readyBanner(provider, ready, showingReady),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
           child: TextField(
@@ -232,7 +294,10 @@ class _MediaScreenState extends State<MediaScreen> {
         Expanded(
           child: RefreshIndicator(
             color: AppColors.accent,
-            onRefresh: () => provider.selectType(type, force: true),
+            onRefresh: () {
+              unawaited(provider.loadReadyCounts());
+              return provider.selectType(type, force: true);
+            },
             child: items.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -252,6 +317,7 @@ class _MediaScreenState extends State<MediaScreen> {
                     itemBuilder: (context, i) => _MediaRow(
                       item: items[i],
                       hasProgress: info.hasProgress,
+                      readyChapters: info.readyChapters,
                       onTap: () => openMediaDetail(context, items[i]),
                     ),
                   ),
@@ -265,13 +331,16 @@ class _MediaScreenState extends State<MediaScreen> {
 class _MediaRow extends StatelessWidget {
   final MediaItem item;
   final bool hasProgress;
+  final int? readyChapters;
   final VoidCallback onTap;
-  const _MediaRow({required this.item, required this.hasProgress, required this.onTap});
+  const _MediaRow({required this.item, required this.hasProgress, this.readyChapters, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final name = displayName(item);
     final muted = AppTypography.body(12.5, color: AppColors.ink(0.6));
+    final waiting = waitingProgress(item, readyChapters);
+    final ready = item.status == 'Ready';
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -291,12 +360,35 @@ class _MediaRow extends StatelessWidget {
                         .copyWith(fontStyle: item.name == null ? FontStyle.italic : FontStyle.normal),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    [
-                      if (item.status != null) item.status!,
-                      if (hasProgress) '${item.currentProgress ?? '—'}/${item.total ?? '—'}',
-                    ].join('  ·  '),
-                    style: muted,
+                  Row(
+                    children: [
+                      if (ready) ...[const OutlineTag('READY'), const SizedBox(width: 8)],
+                      Flexible(
+                        child: Text(
+                          [
+                            if (item.status != null && !ready) item.status!,
+                            if (hasProgress && waiting == null) '${item.currentProgress ?? '—'}/${item.total ?? '—'}',
+                          ].join('  ·  '),
+                          style: muted,
+                        ),
+                      ),
+                      if (waiting != null) ...[
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 72,
+                          child: LinearProgressIndicator(
+                            value: waiting.fraction,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(3),
+                            color: AppColors.accent,
+                            backgroundColor: AppColors.neutral300,
+                            semanticsLabel: 'Chapters until ready',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(waiting.text, style: muted),
+                      ],
+                    ],
                   ),
                 ],
               ),

@@ -94,7 +94,7 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Manga · finished'), findsOneWidget);
-    expect(api.gets, ['/media/update-runs/latest', '/media/items?type=MANGA']);
+    expect(api.gets, ['/media/update-runs/latest', '/media/items?type=MANGA', '/media/items/ready-counts']);
   });
 
   testWidgets("explains why it can't run", (tester) async {
