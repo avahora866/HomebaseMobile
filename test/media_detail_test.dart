@@ -90,6 +90,21 @@ Future<(MediaProvider, _FakeApi)> _pump(WidgetTester tester, {bool progress = tr
 }
 
 void main() {
+  testWidgets('an item without a name is headed Untitled, not by its link', (tester) async {
+    const link = 'https://www.example.com/book/1';
+    final api = _FakeApi()..server = {..._raw(), 'name': null, 'link': link};
+    final p = MediaProvider(api: api);
+    final item = MediaItem.fromJson(api.server);
+    p.seedForTest(types: [_type()], items: {'SHOW': [item]});
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: p,
+      child: MaterialApp(home: MediaDetailScreen(item: item)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Untitled'), findsOneWidget);
+    expect(find.text(link), findsNothing);
+  });
+
   testWidgets('+ on progress 3 shows 4 and sends only currentProgress', (tester) async {
     final (_, api) = await _pump(tester);
     expect(find.text('3 / 10'), findsOneWidget);

@@ -193,7 +193,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
     final provider = context.watch<MediaProvider>();
     final info = provider.typeInfo(_item.mediaType);
     final busy = provider.busy;
-    final name = displayName(_item);
+    // Not displayName: the link and ISBN already have their own rows below.
+    final name = (_item.name ?? '').isEmpty ? null : _item.name;
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
