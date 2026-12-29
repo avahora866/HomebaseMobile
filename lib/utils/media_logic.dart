@@ -60,6 +60,21 @@ List<MediaItem> sortItems(List<MediaItem> items, String sort) {
   return [for (final e in indexed) e.$2];
 }
 
+/// Ready items first; everything else keeps its order.
+List<MediaItem> readyFirst(List<MediaItem> items) => [
+      ...items.where((i) => i.status == 'Ready'),
+      ...items.where((i) => i.status != 'Ready'),
+    ];
+
+String readyMessage(int count) => count == 1 ? '1 story is ready to read' : '$count stories are ready to read';
+
+/// How far a Waiting item is towards [readyChapters]; null when it isn't waiting.
+({String text, double fraction})? waitingProgress(MediaItem item, int? readyChapters) {
+  if (item.status != 'Waiting' || readyChapters == null || readyChapters <= 0) return null;
+  final fraction = (item.total ?? 0) / readyChapters;
+  return (text: '${item.total ?? '—'} / $readyChapters', fraction: fraction > 1 ? 1.0 : fraction);
+}
+
 List<String> labelOptions(List<MediaItem> items, String key) {
   final values = <String>{};
   for (final item in items) {

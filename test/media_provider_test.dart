@@ -367,4 +367,25 @@ void main() {
       await all;
     });
   });
+
+  test('ready counts come from the server until the list is loaded', () async {
+    final f = p.loadReadyCounts();
+    _FakeApi.ok(api.callTo('GET', '/media/items/ready-counts'), {'FANFICTION': 2, 'MANGA': 1});
+    await f;
+    expect(p.readyCount('FANFICTION'), 2);
+    expect(p.readyCount('MOVIE'), 0);
+    p.seedForTest(items: {
+      'FANFICTION': [item(1, extra: {'status': 'Ready'}), item(2, extra: {'status': 'TBR'})],
+    });
+    expect(p.readyCount('FANFICTION'), 1);
+    expect(p.readyCount('MANGA'), 1);
+  });
+
+  test('a failed ready count is not shown as an error', () async {
+    final f = p.loadReadyCounts();
+    _FakeApi.refuse(api.callTo('GET', '/media/items/ready-counts'), 'old backend');
+    await f;
+    expect(p.error, isNull);
+    expect(p.readyCount('MANGA'), 0);
+  });
 }

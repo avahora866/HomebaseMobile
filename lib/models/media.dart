@@ -37,6 +37,10 @@ class MediaTypeInfo {
   final List<String> filters;
   final List<String> sorts;
 
+  /// Chapters at which a Waiting item becomes Ready; null if the type has
+  /// neither status (or the backend predates them).
+  final int? readyChapters;
+
   const MediaTypeInfo({
     required this.type,
     required this.label,
@@ -53,6 +57,7 @@ class MediaTypeInfo {
     required this.readOnly,
     required this.filters,
     required this.sorts,
+    this.readyChapters,
   });
 
   factory MediaTypeInfo.fromJson(Map<String, dynamic> json) => MediaTypeInfo(
@@ -71,6 +76,7 @@ class MediaTypeInfo {
         readOnly: _fields(json['readOnly']),
         filters: _strings(json['filters']),
         sorts: _strings(json['sorts']),
+        readyChapters: (json['readyChapters'] as num?)?.toInt(),
       );
 
   bool get hasProgress => fields.any((f) => f.key == 'currentProgress');

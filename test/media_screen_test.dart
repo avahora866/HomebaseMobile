@@ -223,4 +223,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('ready stories get a count, a banner and the top of the list', (tester) async {
+    final p = MediaProvider(api: _FailingApi());
+    final type = MediaTypeInfo.fromJson({
+      'type': 'FANFICTION',
+      'label': 'Fanfiction',
+      'addBy': 'link',
+      'todoStatus': 'TBR',
+      'statuses': ['TBR', 'Waiting', 'Ready'],
+      'filters': ['status'],
+      'sorts': ['name'],
+      'fields': [
+        {'key': 'currentProgress', 'label': 'Current progress', 'input': 'number'},
+      ],
+      'readyChapters': 50,
+    });
+    p.seedForTest(types: [type], items: {
+      'FANFICTION': [
+        _item(1, 'Alpha', 'TBR'),
+        MediaItem.fromJson({'id': 2, 'mediaType': 'FANFICTION', 'name': 'Beta', 'status': 'Waiting', 'total': 38}),
+        _item(3, 'Zeta', 'Ready'),
+      ],
+    });
+    await _pump(tester, provider: p);
+
+    expect(find.byKey(const Key('ready-count-FANFICTION')), findsOneWidget);
+    expect(find.text('1 story is ready to read'), findsOneWidget);
+    expect(find.text('READY'), findsOneWidget);
+    expect(find.text('38 / 50'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.76);
+    expect(tester.getTopLeft(find.text('Zeta')).dy, lessThan(tester.getTopLeft(find.text('Alpha')).dy));
+
+    // An earlier search must not hide a ready story.
+    await tester.enterText(find.byType(TextField), 'alp');
+    await tester.pump();
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
+    expect(find.text('Zeta'), findsOneWidget);
+    expect(find.text('Alpha'), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+
+    await tester.tap(find.text('Show all'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 of 3'), findsOneWidget);
+  });
+
+  testWidgets('no banner or count when nothing is ready', (tester) async {
+    await _pump(tester);
+    expect(find.textContaining('ready to read'), findsNothing);
+    expect(find.byKey(const Key('ready-count-FANFICTION')), findsNothing);
+  });
 }

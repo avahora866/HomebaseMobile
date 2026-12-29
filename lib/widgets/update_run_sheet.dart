@@ -70,7 +70,10 @@ class _UpdateRunSheetState extends State<UpdateRunSheet> {
       if (run != null) _run = run;
       if (!keepError) _error = error;
     });
-    if (wasActive && run?.status == 'completed') unawaited(_provider.reloadAfterRun(run!.type));
+    if (wasActive && run?.status == 'completed') {
+      unawaited(_provider.reloadAfterRun(run!.type));
+      unawaited(_provider.loadReadyCounts());
+    }
     _schedule();
   }
 

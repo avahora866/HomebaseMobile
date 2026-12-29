@@ -5,7 +5,9 @@ single-user app for triggering server endpoint jobs (random media picks, Zettelk
 trunk notes) and for the budget, net worth, project tracker and learning path
 sections, plus a **Media screen** for your media library: browse the 8 media types with search,
 filters and sort; add items by link, ISBN or name; edit them, rate, bump progress, mark "Caught up"
-or delete; and manage seasons/issues. Random Media picks open straight into the Media screen.
+or delete; and manage seasons/issues. Fanfiction, web novels and manga can be parked as Waiting: the
+list shows how close each is to 50 chapters, and once Homebase marks them Ready they get a count on the
+type chip, a banner and the top of the list. Random Media picks open straight into the Media screen.
 This replaces the old `job_runner_mobile` app. The app only ever talks to the production Homebase
 server — there's no dev/local environment to switch between.
 
