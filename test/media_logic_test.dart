@@ -282,4 +282,27 @@ void main() {
       expect(runSummary(run(conclusion: null), labels, now), 'All types · finished 10:42');
     });
   });
+
+  group('updated list helpers', () {
+    MediaItem m(int id, {String type = 'FANFICTION', int? total, int? progress}) =>
+        MediaItem.fromJson({'id': id, 'mediaType': type, 'total': total, 'currentProgress': progress});
+
+    test('newCount only when both numbers are known and the total is ahead', () {
+      expect(newCount(m(1, total: 15, progress: 12)), 3);
+      expect(newCount(m(1, total: 15)), isNull);
+      expect(newCount(m(1, progress: 3)), isNull);
+      expect(newCount(m(1, total: 10, progress: 12)), isNull);
+      expect(newCount(m(1, total: 10, progress: 10)), isNull);
+    });
+
+    test('groupByType follows the types order and drops empty groups', () {
+      final types = [
+        MediaTypeInfo.fromJson({'type': 'FANFICTION', 'label': 'Fanfiction', 'addBy': 'link', 'todoStatus': 'TBR'}),
+        MediaTypeInfo.fromJson({'type': 'NOVEL', 'label': 'Novel', 'addBy': 'isbn', 'todoStatus': 'TBR'}),
+        MediaTypeInfo.fromJson({'type': 'MANGA', 'label': 'Manga', 'addBy': 'link', 'todoStatus': 'TBR'}),
+      ];
+      final groups = groupByType([m(1, type: 'MANGA'), m(2), m(3, type: 'MANGA')], types);
+      expect(groups.map((g) => '${g.label}: ${g.items.map((i) => i.id).join(',')}').toList(), ['Fanfiction: 2', 'Manga: 1,3']);
+    });
+  });
 }

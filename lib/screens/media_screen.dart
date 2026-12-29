@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/media.dart';
@@ -47,6 +49,7 @@ class _MediaScreenState extends State<MediaScreen> {
     final provider = context.read<MediaProvider>();
     await provider.loadTypes();
     if (!mounted || provider.types.isEmpty) return;
+    if (provider.updated == null || force) unawaited(provider.loadUpdated());
     final type = provider.selectedType ?? provider.types.first.type;
     await provider.selectType(type, force: force);
     if (!mounted) return;
@@ -81,7 +84,7 @@ class _MediaScreenState extends State<MediaScreen> {
             final cached = type != null && provider.itemsByType.containsKey(type);
             return Scaffold(
               backgroundColor: AppColors.bg,
-              floatingActionButton: info == null
+              floatingActionButton: info == null || provider.showUpdated
                   ? null
                   : FloatingActionButton.extended(
                       onPressed: () => _add(provider, info),
@@ -96,7 +99,7 @@ class _MediaScreenState extends State<MediaScreen> {
                   _header(context, provider),
                   if (provider.types.isNotEmpty) _typeChips(provider),
                   if (provider.error != null) _errorBanner(provider.error!),
-                  Expanded(child: _body(provider, info, cached)),
+                  Expanded(child: provider.showUpdated ? _updatedBody(provider) : _body(provider, info, cached)),
                 ],
               ),
             );
@@ -133,12 +136,20 @@ class _MediaScreenState extends State<MediaScreen> {
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
         child: Row(
           children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(provider.updated == null ? 'Updated' : 'Updated (${provider.updated!.length})'),
+                selected: provider.showUpdated,
+                onSelected: (_) => provider.openUpdated(),
+              ),
+            ),
             for (final t in provider.types)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
                   label: Text(t.label),
-                  selected: t.type == provider.selectedType,
+                  selected: !provider.showUpdated && t.type == provider.selectedType,
                   onSelected: (_) => _select(provider, t.type),
                 ),
               ),
@@ -258,6 +269,126 @@ class _MediaScreenState extends State<MediaScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+extension on _MediaScreenState {
+  Widget _updatedBody(MediaProvider provider) {
+    final items = provider.updated;
+    if (items == null) {
+      return Center(
+        child: provider.updatedError != null
+            ? Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(provider.updatedError!, style: AppTypography.body(13, color: AppColors.ink(0.8))),
+                TextButton(onPressed: provider.loadUpdated, child: const Text('Retry')),
+              ])
+            : const CircularProgressIndicator(color: AppColors.accent),
+      );
+    }
+    final groups = groupByType(items, provider.types);
+    return RefreshIndicator(
+      color: AppColors.accent,
+      onRefresh: provider.loadUpdated,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+        children: [
+          if (provider.updatedError != null)
+            Row(children: [
+              Expanded(child: Text(provider.updatedError!, style: AppTypography.body(13, color: AppColors.ink(0.8)))),
+              TextButton(onPressed: provider.loadUpdated, child: const Text('Retry')),
+            ]),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 40),
+              child: Center(
+                child: Text("Nothing new. You're caught up on everything.",
+                    style: AppTypography.body(14, color: AppColors.ink(0.55))),
+              ),
+            )
+          else ...[
+            Text('${items.length} with new chapters', style: AppTypography.body(13, color: AppColors.ink(0.6))),
+            for (final g in groups) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 2),
+                child: Text(g.label, style: AppTypography.heading(14)),
+              ),
+              for (final item in g.items)
+                _UpdatedRow(
+                  key: ValueKey('updated-${item.id}'),
+                  item: item,
+                  onTap: () => openMediaDetail(context, item),
+                  onCaughtUp: () => _caughtUpFromList(provider, item),
+                ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _caughtUpFromList(MediaProvider provider, MediaItem item) async {
+    final (_, error) = await provider.caughtUp(item);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+}
+
+class _UpdatedRow extends StatefulWidget {
+  final MediaItem item;
+  final VoidCallback onTap;
+  final Future<void> Function() onCaughtUp;
+  const _UpdatedRow({super.key, required this.item, required this.onTap, required this.onCaughtUp});
+
+  @override
+  State<_UpdatedRow> createState() => _UpdatedRowState();
+}
+
+class _UpdatedRowState extends State<_UpdatedRow> {
+  bool _busy = false;
+
+  Future<void> _press() async {
+    setState(() => _busy = true);
+    await widget.onCaughtUp();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final fresh = newCount(item);
+    return InkWell(
+      onTap: widget.onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.divider))),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(displayName(item) ?? 'Untitled',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.body(15, weight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (fresh != null) '$fresh new',
+                      '${item.currentProgress ?? '—'} / ${item.total ?? '—'}',
+                    ].join('  ·  '),
+                    style: AppTypography.body(12.5, color: AppColors.ink(0.6)),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(onPressed: _busy ? null : _press, child: const Text('Caught Up')),
+          ],
+        ),
+      ),
     );
   }
 }

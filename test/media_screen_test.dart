@@ -51,7 +51,7 @@ MediaItem _item(int id, String name, String status, {int? parentId, List<String>
 Future<MediaProvider> _pump(WidgetTester tester, {MediaProvider? provider}) async {
   final p = provider ?? MediaProvider();
   if (provider == null) {
-    p.seedForTest(types: [_type()], items: {
+    p.seedForTest(types: [_type()], updated: const [], items: {
       'FANFICTION': [
         _item(1, 'Alpha', 'TODO', fandoms: ['Naruto']),
         _item(2, 'Beta', 'DONE', fandoms: ['Bleach']),
@@ -77,7 +77,103 @@ Future<void> _pick(WidgetTester tester, String row, String value) async {
   await tester.pumpAndSettle();
 }
 
+/// Answers `/media/items/updated` with [updated]; caught-up posts return the item as Caught Up, or [refuse].
+class _UpdatedApi implements ApiService {
+  final List<Map<String, dynamic>> updated;
+  final String? refuse;
+  _UpdatedApi(this.updated, {this.refuse});
+  @override
+  Future<Map<String, dynamic>> get(String endpoint) async =>
+      endpoint == '/media/items/updated' ? {'success': true, 'data': updated} : {'success': true, 'data': []};
+  @override
+  Future<Map<String, dynamic>> post(String endpoint, Map<String, dynamic> body) async {
+    if (refuse != null) return {'success': false, 'error': {'message': refuse}, 'status': 400};
+    final id = int.parse(RegExp(r'items/(\d+)/').firstMatch(endpoint)!.group(1)!);
+    final item = updated.firstWhere((u) => u['id'] == id);
+    return {'success': true, 'data': {...item, 'status': 'Caught Up', 'currentProgress': item['total']}};
+  }
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Map<String, dynamic> _updatedJson(int id, String type, String name, int progress, int total) =>
+    {'id': id, 'mediaType': type, 'name': name, 'status': 'Updated', 'currentProgress': progress, 'total': total};
+
+MediaTypeInfo _mangaType() => MediaTypeInfo.fromJson({
+      'type': 'MANGA',
+      'label': 'Manga',
+      'addBy': 'link',
+      'todoStatus': 'TODO',
+      'statuses': ['TODO', 'Updated', 'Caught Up'],
+      'filters': ['status'],
+      'sorts': ['name'],
+      'fields': [
+        {'key': 'status', 'label': 'Status', 'input': 'status'},
+      ],
+    });
+
+Future<MediaProvider> _pumpUpdated(WidgetTester tester, _UpdatedApi api) async {
+  final p = MediaProvider(api: api);
+  p.seedForTest(types: [_type(), _mangaType()], items: {'FANFICTION': [], 'MANGA': []});
+  await tester.pumpWidget(ChangeNotifierProvider.value(value: p, child: const MaterialApp(home: MediaScreen())));
+  await tester.pumpAndSettle();
+  return p;
+}
+
 void main() {
+  group('Updated list', () {
+    testWidgets('the chip shows the count and lists items grouped by type', (tester) async {
+      await _pumpUpdated(tester, _UpdatedApi([
+        _updatedJson(1, 'MANGA', 'One Piece', 1101, 1103),
+        _updatedJson(2, 'FANFICTION', 'Mudblood', 12, 15),
+      ]));
+      expect(find.text('Updated (2)'), findsOneWidget);
+      await tester.tap(find.text('Updated (2)'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 with new chapters'), findsOneWidget);
+      expect(find.text('3 new  ·  12 / 15'), findsOneWidget);
+      expect(find.text('2 new  ·  1101 / 1103'), findsOneWidget);
+      // Fanfiction is listed first, as in the type row.
+      expect(tester.getTopLeft(find.text('Mudblood')).dy, lessThan(tester.getTopLeft(find.text('One Piece')).dy));
+      expect(find.text('Add'), findsNothing);
+      expect(find.text('Search by name…'), findsNothing);
+    });
+
+    testWidgets('Caught Up removes the row and lowers the count', (tester) async {
+      await _pumpUpdated(tester, _UpdatedApi([
+        _updatedJson(1, 'MANGA', 'One Piece', 1101, 1103),
+        _updatedJson(2, 'FANFICTION', 'Mudblood', 12, 15),
+      ]));
+      await tester.tap(find.text('Updated (2)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('updated-2')), matching: find.text('Caught Up')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mudblood'), findsNothing);
+      expect(find.text('Updated (1)'), findsOneWidget);
+    });
+
+    testWidgets('a refused Caught Up keeps the row and shows why', (tester) async {
+      await _pumpUpdated(tester, _UpdatedApi([_updatedJson(2, 'FANFICTION', 'Mudblood', 12, 15)], refuse: 'Nope'));
+      await tester.tap(find.text('Updated (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Caught Up'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mudblood'), findsOneWidget);
+      expect(find.text('Nope'), findsOneWidget);
+    });
+
+    testWidgets('an empty list says you are caught up, and a type chip leaves the list', (tester) async {
+      await _pumpUpdated(tester, _UpdatedApi([]));
+      await tester.tap(find.text('Updated (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text("Nothing new. You're caught up on everything."), findsOneWidget);
+      await tester.tap(find.text('Manga'));
+      await tester.pumpAndSettle();
+      expect(find.text("Nothing new. You're caught up on everything."), findsNothing);
+      expect(find.text('Search by name…'), findsOneWidget);
+    });
+  });
+
   testWidgets('the fandom row summarises, searches and filters', (tester) async {
     await _pump(tester);
     await tester.tap(find.text('Filters'));

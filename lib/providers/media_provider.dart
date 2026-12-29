@@ -28,6 +28,15 @@ class MediaProvider extends ChangeNotifier {
   final Map<String, MediaFilters> filtersByType = {};
   final Map<String, String> sortByType = {};
 
+  /// Every type's "Updated" items; null until first loaded.
+  List<MediaItem>? updated;
+  bool updatedLoading = false;
+  String? updatedError;
+
+  /// The Updated list is showing instead of one type.
+  bool showUpdated = false;
+  int _updatedRequest = 0;
+
   bool _busy = false;
   bool get busy => _busy;
 
@@ -60,7 +69,8 @@ class MediaProvider extends ChangeNotifier {
   }
 
   @visibleForTesting
-  void seedForTest({List<MediaTypeInfo>? types, Map<String, List<MediaItem>>? items}) {
+  void seedForTest({List<MediaTypeInfo>? types, Map<String, List<MediaItem>>? items, List<MediaItem>? updated}) {
+    if (updated != null) this.updated = updated;
     if (types != null) {
       this.types = types;
       _typesLoaded = true;
@@ -119,7 +129,54 @@ class MediaProvider extends ChangeNotifier {
   }
 
   /// Selects [type] and loads its list unless cached; [force] reloads (Retry).
+  /// Shows the Updated list and refreshes it.
+  void openUpdated() {
+    showUpdated = true;
+    _notify();
+    loadUpdated();
+  }
+
+  /// Loads every type's "Updated" items; a failure keeps the old list.
+  Future<void> loadUpdated() async {
+    final seq = ++_updatedRequest;
+    updatedLoading = true;
+    _notify();
+    try {
+      final response = await _api.get('/media/items/updated');
+      if (seq != _updatedRequest) return;
+      final failure = errorMessage(response);
+      if (failure != null) {
+        updatedError = failure;
+      } else {
+        updated = [
+          for (final e in response['data'] as List) MediaItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        ];
+        updatedError = null;
+      }
+    } catch (e) {
+      if (seq == _updatedRequest) updatedError = errorMessage(e);
+    } finally {
+      if (seq == _updatedRequest) {
+        updatedLoading = false;
+        _notify();
+      }
+    }
+  }
+
+  /// Keeps the Updated list in step with a saved edit: an item stays only while its status is "Updated".
+  void _syncUpdated(MediaItem item) {
+    final list = updated;
+    if (list == null) return;
+    final present = list.any((i) => i.id == item.id);
+    if (item.status == 'Updated') {
+      updated = present ? [for (final i in list) i.id == item.id ? item : i] : [...list, item];
+    } else if (present) {
+      updated = [for (final i in list) if (i.id != item.id) i];
+    }
+  }
+
   Future<void> selectType(String type, {bool force = false}) async {
+    showUpdated = false;
     selectedType = type;
     if (itemsByType.containsKey(type) && !force) {
       error = null;
@@ -246,6 +303,7 @@ class MediaProvider extends ChangeNotifier {
       }
       final updated = _parse(response['data'], before);
       _replaceCached(updated);
+      _syncUpdated(updated);
       return (updated, null);
     } catch (e) {
       _rollback(before, patch.keys);
@@ -278,6 +336,7 @@ class MediaProvider extends ChangeNotifier {
   /// After a run finishes, quietly reloads the cached lists it covered
   /// ([type] 'ALL' or null means all of them) without changing the selection.
   Future<void> reloadAfterRun(String? type) async {
+    unawaited(loadUpdated());
     final targets = [for (final t in itemsByType.keys) if (type == null || type == 'ALL' || type == t) t];
     await Future.wait(targets.map((t) async {
       final seq = (_latestRequest[t] ?? 0) + 1;
@@ -327,6 +386,7 @@ class MediaProvider extends ChangeNotifier {
       } else {
         final list = itemsByType[item.mediaType];
         if (list != null) itemsByType[item.mediaType] = [for (final i in list) if (i.id != item.id) i];
+        if (updated != null) updated = [for (final i in updated!) if (i.id != item.id) i];
         result = (true, null);
       }
     } catch (e) {

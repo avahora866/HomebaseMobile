@@ -13,6 +13,7 @@ import 'media_screen.dart';
 import 'net_worth_screen.dart';
 import 'project_tracker_screen.dart';
 import 'settings_screen.dart';
+import 'youtube_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -43,6 +44,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openMedia() {
     setState(() => _drawerOpen = false);
     Navigator.of(context).push(slideRoute(const MediaScreen()));
+  }
+
+  void _openYouTube() {
+    setState(() => _drawerOpen = false);
+    Navigator.of(context).push(slideRoute(const YouTubeScreen()));
   }
 
   void _openLearningPath() {
@@ -156,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onNetWorth: _openNetWorth,
               onProjectTracker: _openProjectTracker,
               onMedia: _openMedia,
+              onYouTube: _openYouTube,
               onLearningPath: _openLearningPath,
               onSettings: _openSettings,
             ),
