@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/project.dart';
+import '../models/project_relation.dart';
 import '../models/task.dart';
 import '../services/api_service.dart';
 
@@ -22,7 +23,10 @@ class ProjectProvider extends ChangeNotifier {
   final Map<int, List<Task>> _tasksByProject = {};
   final Map<int, bool> _tasksLoading = {};
 
+  final Map<int, List<ProjectRelation>> _relationsByProject = {};
+
   List<Task> tasksFor(int projectId) => _tasksByProject[projectId] ?? [];
+  List<ProjectRelation> relationsFor(int projectId) => _relationsByProject[projectId] ?? [];
   bool tasksLoading(int projectId) => _tasksLoading[projectId] ?? false;
 
   /// Seeds the task cache directly, bypassing the network call — for widget
@@ -30,6 +34,13 @@ class ProjectProvider extends ChangeNotifier {
   @visibleForTesting
   void seedTasksForTest(int projectId, List<Task> tasks) {
     _tasksByProject[projectId] = tasks;
+    notifyListeners();
+  }
+
+  /// Seeds a project's linked projects directly — for widget tests.
+  @visibleForTesting
+  void seedRelationsForTest(int projectId, List<ProjectRelation> relations) {
+    _relationsByProject[projectId] = relations;
     notifyListeners();
   }
 
@@ -144,6 +155,7 @@ class ProjectProvider extends ChangeNotifier {
     if (response['success'] == true) {
       projects = projects.where((p) => p.id != id).toList();
       _tasksByProject.remove(id);
+      _relationsByProject.remove(id);
       notifyListeners();
       return null;
     }
@@ -236,6 +248,62 @@ class ProjectProvider extends ChangeNotifier {
       return null;
     }
     return response['error'].toString();
+  }
+
+  // ── Linked projects ─────────────────────────────────────────────────
+
+  Future<void> loadRelations(int projectId) async {
+    try {
+      final response = await _api.get('/projects/$projectId/relations');
+      if (response['success'] == true) {
+        _relationsByProject[projectId] = (response['data'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .map(ProjectRelation.fromJson)
+            .toList();
+        notifyListeners();
+      }
+    } catch (_) {
+      // Offline or unreachable: keep whatever is cached.
+    }
+  }
+
+  /// [direction] is from [projectId]'s side. Returns null on success, or the
+  /// server's reason (e.g. a duplicate link) on failure.
+  Future<String?> createRelation(
+    int projectId, {
+    required RelationType type,
+    required RelationDirection direction,
+    required int otherProjectId,
+  }) async {
+    final response = await _post('/projects/$projectId/relations', {
+      'type': type.wireName,
+      'direction': direction.wireName,
+      'otherProjectId': otherProjectId,
+    });
+    if (response['success'] != true) return _errorText(response);
+    await loadRelations(projectId);
+    return null;
+  }
+
+  Future<String?> deleteRelation(int projectId, int relationId) async {
+    final response = await _delete('/projects/$projectId/relations/$relationId');
+    if (response['success'] != true) {
+      // Most likely the link was already removed from the other end: refetch
+      // so a stale row doesn't linger.
+      await loadRelations(projectId);
+      return _errorText(response);
+    }
+    _relationsByProject[projectId] = relationsFor(projectId).where((r) => r.id != relationId).toList();
+    notifyListeners();
+    await loadRelations(projectId);
+    return null;
+  }
+
+  /// Project tracker errors are problem+json; the reason is in `detail`.
+  static String _errorText(Map<String, dynamic> response) {
+    final error = response['error'];
+    if (error is Map) return (error['detail'] ?? error['message'] ?? error['error'] ?? error).toString();
+    return (error ?? 'Unknown error (${response['status']})').toString();
   }
 
   // Writes go through these, so a thrown network error (no connection, DNS,
